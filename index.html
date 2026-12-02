@@ -101,6 +101,7 @@
       <button id="bImportHda">📀 导入硬盘镜像（.img / .qcow2）</button>
       <button id="bImportCd">💿 导入光盘镜像（.iso）</button>
       <label class="chk"><input type="checkbox" id="cBootCd"> 从光盘启动（安装系统时用）</label>
+      <label class="chk"><input type="checkbox" id="cRotate"> 竖屏时自动转成横屏（用 iPhone 镜像时建议关掉）</label>
       <details>
         <summary>更多</summary>
         <div>
@@ -136,6 +137,7 @@
       </div>
       <div class="muted">触控灵敏度 <span id="pSensV"></span></div>
       <input type="range" id="pSens" min="0.4" max="3" step="0.1">
+      <button id="pRotate">🔄</button>
       <button id="pCd">💿 换光盘 / 插入光盘</button>
       <button id="pCommit">🧱 合并硬盘修改（先在 Win98 里关机）</button>
       <button class="danger" id="pQuit">不存档直接退出</button>
