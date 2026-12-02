@@ -59,7 +59,7 @@ function layout() {
   const w = window.innerWidth, h = window.innerHeight;
   document.documentElement.style.setProperty("--w", w + "px");
   document.documentElement.style.setProperty("--h", h + "px");
-  rotated = h > w && !meta.noRotate;
+  rotated = h > w;
   document.body.classList.toggle("portrait", rotated);
 }
 window.addEventListener("resize", layout);
@@ -130,14 +130,6 @@ $("fCd").onchange = async (e) => {
   }
   refreshHome();
 };
-function setRotate(on) { meta.noRotate = !on; saveMeta(); layout(); syncRotateUI(); }
-function syncRotateUI() {
-  $("cRotate").checked = !meta.noRotate;
-  $("pRotate").textContent = meta.noRotate ? "🔄 竖屏时自动转成横屏：关" : "🔄 竖屏时自动转成横屏：开";
-}
-$("cRotate").onchange = (e) => setRotate(e.target.checked);
-$("pRotate").onclick = () => setRotate(!!meta.noRotate);
-syncRotateUI();
 $("cBootCd").onchange = (e) => { meta.bootCd = e.target.checked; saveMeta(); refreshHome(); };
 $("bBlank").onclick = async () => {
   if (!confirm("新建一个 1 GB 空白硬盘？现有硬盘和存档都会被删除。")) return;
