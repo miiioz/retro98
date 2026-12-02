@@ -243,8 +243,23 @@ ChunkedFileBuffer.prototype.set = function (start, data, fn) {
   }
   fn();
 };
-// keep v86's geometry detection identical to AsyncFileBuffer (it guesses from size)
-ChunkedFileBuffer.prototype.get_from_cache = function () { return undefined; };
+// same as v86's AsyncXHRBuffer: starter.js caches the MBR so the IDE code can read the disk geometry
+ChunkedFileBuffer.prototype.get_and_cache = function (offset, len, fn) {
+  this.get(offset, len, (block) => {
+    const b0 = offset / BS, n = len / BS;
+    for (let i = 0; i < n; i++) if (!this.block_cache.has(b0 + i)) this.block_cache.set(b0 + i, block.slice(i * BS, (i + 1) * BS));
+    fn(block);
+  });
+};
+ChunkedFileBuffer.prototype.get_from_cache = function (offset, len) {
+  const b0 = offset / BS, n = len / BS, out = new Uint8Array(len);
+  for (let i = 0; i < n; i++) {
+    const blk = this.block_cache.get(b0 + i);
+    if (!blk) return undefined;
+    out.set(blk, i * BS);
+  }
+  return out;
+};
 ChunkedFileBuffer.prototype.get_state = function () {
   const list = [];
   for (const [i, b] of this.block_cache) if (this.block_cache_is_write.has(i)) list.push([i, b]);
