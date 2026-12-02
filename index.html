@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Retro98">
+<meta name="theme-color" content="#000000">
+<title>Retro98</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --w: 100vw; --h: 100vh; --accent: #2f7cf6; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #eee;
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  body { position: fixed; inset: 0; }
+
+  /* stage is always laid out as landscape; in portrait it is rotated 90° */
+  #stage { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); overflow: hidden; background: #000; }
+  body.portrait #stage { width: var(--h); height: var(--w); transform-origin: top left; transform: rotate(90deg) translateY(-100%); }
+
+  /* ---------- home ---------- */
+  #home { position: absolute; inset: 0; display: flex; gap: 18px; padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    background: radial-gradient(circle at 20% 10%, #1d2b44, #0b0f17 70%); overflow-y: auto; }
+  #home .col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: .5px; }
+  h1 small { font-size: 13px; color: #8aa0c0; font-weight: 400; margin-left: 6px; }
+  .card { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.09); border-radius: 14px; padding: 12px 14px; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
+  .row b { color: #9fb3d1; font-weight: 500; white-space: nowrap; }
+  .row span { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .muted { color: #8a96a8; font-size: 13px; }
+  button { font: inherit; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.12);
+    border-radius: 12px; padding: 11px 14px; text-align: left; cursor: pointer; }
+  button:active { transform: scale(.98); background: rgba(255,255,255,.18); }
+  button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; font-size: 17px; text-align: center; padding: 14px; }
+  button.danger { color: #ff8f8f; }
+  button:disabled { opacity: .4; }
+  label.chk { display: flex; align-items: center; gap: 8px; padding: 6px 2px; }
+  label.chk input { width: 20px; height: 20px; }
+  details summary { color: #9fb3d1; padding: 6px 2px; }
+  details > div { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+  #tip { font-size: 13px; color: #ffd27a; }
+  input[type=file] { display: none; }
+
+  /* ---------- running ---------- */
+  #run { position: absolute; inset: 0; display: none; }
+  body.running #home { display: none; }
+  body.running #run { display: block; }
+  #screen_container { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #screen_container canvas { width: 100% !important; height: 100% !important; object-fit: contain; image-rendering: pixelated; display: block; }
+  #screen_container > div { white-space: pre; font: 14px/14px monospace; color: #ccc; }
+  #screen_container canvas[style*="display: none"], #screen_container canvas[style*="display:none"] { display: none !important; }
+  #touch { position: absolute; inset: 0; touch-action: none; z-index: 2; }
+  .phone_keyboard { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; z-index: -1; }
+
+  #bar { position: absolute; z-index: 5; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); display: flex; gap: 6px; opacity: .55; transition: opacity .2s; }
+  #bar:active, #bar.show { opacity: 1; }
+  #bar button { padding: 6px 10px; border-radius: 10px; background: rgba(0,0,0,.55); font-size: 14px; }
+  #bar button.on { background: var(--accent); }
+  #panel { position: absolute; z-index: 6; top: 46px; right: max(8px, env(safe-area-inset-right)); width: 260px; max-height: calc(100% - 56px); overflow-y: auto;
+    display: none; flex-direction: column; gap: 7px; padding: 10px; border-radius: 14px; background: rgba(15,20,30,.93); border: 1px solid rgba(255,255,255,.12); }
+  #panel.show { display: flex; }
+  #panel button { padding: 9px 12px; }
+  #panel .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #panel .keys button { text-align: center; padding: 8px 0; font-size: 13px; }
+  #panel input[type=range] { width: 100%; }
+
+  /* ---------- overlays ---------- */
+  #busy { position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.72); }
+  #busy.show { display: flex; }
+  #busy .box { width: min(420px, 80%); text-align: center; }
+  #busy .bar { height: 8px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; margin-top: 12px; }
+  #busy .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  #toast { position: absolute; z-index: 30; left: 50%; bottom: 18px; transform: translateX(-50%); background: rgba(20,25,35,.95); padding: 8px 16px; border-radius: 20px; font-size: 14px; display: none; max-width: 90%; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- home screen -->
+  <div id="home">
+    <div class="col">
+      <h1>Retro98 <small>浏览器里的 Win98</small></h1>
+      <div class="card">
+        <div class="row"><b>硬盘</b><span id="sHda">未导入</span></div>
+        <div class="row"><b>光盘</b><span id="sCd">无</span></div>
+        <div class="row"><b>存档</b><span id="sState">无</span></div>
+        <div class="row"><b>空间</b><span id="sQuota">—</span></div>
+      </div>
+      <div id="tip"></div>
+      <div class="muted">镜像只保存在这台设备的浏览器里，不会上传。建议先“添加到主屏幕”再用，iOS 才不会自动清掉数据。</div>
+    </div>
+    <div class="col">
+      <button class="primary" id="bStart" disabled>开机</button>
+      <button id="bImportHda">📀 导入硬盘镜像（.img / .qcow2）</button>
+      <button id="bImportCd">💿 导入光盘镜像（.iso）</button>
+      <label class="chk"><input type="checkbox" id="cBootCd"> 从光盘启动（安装系统时用）</label>
+      <details>
+        <summary>更多</summary>
+        <div>
+          <button id="bColdBoot">重新开机（不读存档）</button>
+          <button id="bBlank">新建空白硬盘（1 GB，装系统用）</button>
+          <button id="bEjectCd">移除光盘</button>
+          <button class="danger" id="bDelState">删除存档</button>
+          <button class="danger" id="bDelAll">删除全部数据</button>
+        </div>
+      </details>
+    </div>
+    <input type="file" id="fHda">
+    <input type="file" id="fCd">
+  </div>
+
+  <!-- emulator -->
+  <div id="run">
+    <div id="screen_container"><div></div><canvas></canvas></div>
+    <div id="touch"></div>
+    <div id="bar">
+      <button id="tRight">右键</button>
+      <button id="tKbd">⌨</button>
+      <button id="tMenu">☰</button>
+    </div>
+    <div id="panel">
+      <div class="muted" id="pInfo">速度 —</div>
+      <button id="pSave">💾 存档</button>
+      <button id="pExit">⏏ 存档并退出</button>
+      <div class="keys">
+        <button data-k="esc">Esc</button><button data-k="enter">Enter</button><button data-k="space">空格</button><button data-k="tab">Tab</button>
+        <button data-k="up">↑</button><button data-k="down">↓</button><button data-k="left">←</button><button data-k="right">→</button>
+        <button data-k="f1">F1</button><button data-k="alttab">Alt+Tab</button><button data-k="altf4">Alt+F4</button><button data-k="cad">C+A+D</button>
+      </div>
+      <div class="muted">触控灵敏度 <span id="pSensV"></span></div>
+      <input type="range" id="pSens" min="0.4" max="3" step="0.1">
+      <button id="pCd">💿 换光盘 / 插入光盘</button>
+      <button id="pCommit">🧱 合并硬盘修改（先在 Win98 里关机）</button>
+      <button class="danger" id="pQuit">不存档直接退出</button>
+      <div class="muted">操作：单指拖动=移动鼠标，轻点=左键，双指轻点=右键，快速点两下并按住拖动=拖拽。</div>
+    </div>
+    <textarea class="phone_keyboard" id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+    <input type="file" id="fCd2">
+  </div>
+
+  <div id="busy"><div class="box"><div id="busyText">请稍候</div><div class="bar"><i id="busyBar"></i></div></div></div>
+  <div id="toast"></div>
+</div>
+
+<script src="lib/libv86.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,429 @@
+"use strict";
+/* Retro98 — mobile-friendly launcher for Windows 98 games on v86. */
+
+const $ = (id) => document.getElementById(id);
+const HDA = "hda.img", CD = "cdrom.iso";
+const MEMORY = 64 * 1024 * 1024;
+const VGA_MEMORY = 8 * 1024 * 1024;
+
+/* ---------------- metadata (localStorage) ---------------- */
+let meta = {};
+try { meta = JSON.parse(localStorage.getItem("retro98") || "{}"); } catch (e) { meta = {}; }
+function saveMeta() { try { localStorage.setItem("retro98", JSON.stringify(meta)); } catch (e) {} }
+if (meta.sens === undefined) meta.sens = 1.2;
+
+/* ---------------- storage worker ---------------- */
+const worker = new Worker("fsworker.js");
+let reqId = 0;
+const pending = new Map();
+worker.onmessage = (e) => {
+  const m = e.data, p = pending.get(m.id);
+  if (!p) return;
+  if (m.progress !== undefined) { busy(m.text || "处理中", m.progress); return; }
+  pending.delete(m.id);
+  m.ok ? p.resolve(m.result) : p.reject(new Error(m.error));
+};
+function call(cmd, args = {}, transfer = []) {
+  return new Promise((resolve, reject) => {
+    const id = ++reqId;
+    pending.set(id, { resolve, reject });
+    worker.postMessage({ id, cmd, ...args }, transfer);
+  });
+}
+async function getFile(name) {
+  try {
+    const d = await navigator.storage.getDirectory();
+    const fh = await d.getFileHandle(name);
+    return await fh.getFile();
+  } catch (e) { return null; }
+}
+
+/* ---------------- ui helpers ---------------- */
+function busy(text, frac) {
+  $("busy").classList.add("show");
+  $("busyText").textContent = text + (frac !== undefined ? " " + Math.round(frac * 100) + "%" : "");
+  $("busyBar").style.width = frac !== undefined ? (frac * 100) + "%" : "100%";
+}
+function unbusy() { $("busy").classList.remove("show"); }
+let toastTimer;
+function toast(t, ms = 2500) {
+  const el = $("toast"); el.textContent = t; el.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = "none", ms);
+}
+function mb(n) { return n >= 1 << 30 ? (n / (1 << 30)).toFixed(2) + " GB" : Math.round(n / (1 << 20)) + " MB"; }
+function when(t) { const d = new Date(t); return d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+
+/* force landscape: rotate stage in portrait */
+let rotated = false;
+function layout() {
+  const w = window.innerWidth, h = window.innerHeight;
+  document.documentElement.style.setProperty("--w", w + "px");
+  document.documentElement.style.setProperty("--h", h + "px");
+  rotated = h > w;
+  document.body.classList.toggle("portrait", rotated);
+}
+window.addEventListener("resize", layout);
+window.addEventListener("orientationchange", () => setTimeout(layout, 300));
+layout();
+
+async function refreshHome() {
+  let hda = await getFile(HDA), cd = await getFile(CD);
+  if (hda && (!hda.size || !meta.hda)) hda = null;
+  if (cd && (!cd.size || !meta.cd)) cd = null;
+  if (!hda && meta.hda) { meta.hda = null; meta.state = null; saveMeta(); }
+  if (!cd && meta.cd) { meta.cd = null; saveMeta(); }
+  $("sHda").textContent = meta.hda ? `${meta.hda.name}（${mb(hda.size)}）` : "未导入";
+  $("sCd").textContent = meta.cd ? `${meta.cd.name}（${mb(cd.size)}）` : "无";
+  $("sState").textContent = meta.state ? when(meta.state.time) : "无";
+  $("cBootCd").checked = !!meta.bootCd;
+  try {
+    const est = await navigator.storage.estimate();
+    $("sQuota").textContent = `已用 ${mb(est.usage || 0)} / 可用 ${mb(est.quota || 0)}`;
+  } catch (e) {}
+  const canStart = !!hda || (!!cd && meta.bootCd);
+  $("bStart").disabled = !canStart;
+  $("bStart").textContent = meta.state ? "▶ 继续游戏" : "⏻ 开机";
+  $("bColdBoot").disabled = !canStart || !meta.state;
+  let tip = "";
+  if (!navigator.storage || !navigator.storage.getDirectory) tip = "这个浏览器不支持本地文件存储，请用 iOS 16.4 以上的 Safari。";
+  else if (!hda) tip = "第一步：导入一个装好 Win98 和游戏的硬盘镜像。UTM 的虚拟机硬盘（.qcow2）也可以直接导入。";
+  $("tip").textContent = tip;
+}
+
+/* ---------------- import ---------------- */
+async function doImport(file, target) {
+  try {
+    busy("准备导入", 0);
+    const r = await call("import", { file, target });
+    return r;
+  } finally { unbusy(); }
+}
+$("bImportHda").onclick = () => {
+  if (meta.state && !confirm("换硬盘会删除当前存档，继续吗？")) return;
+  $("fHda").value = ""; $("fHda").click();
+};
+$("fHda").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const r = await doImport(f, HDA);
+    meta.hda = { name: f.name, size: r.size, format: r.format };
+    meta.state = null; saveMeta();
+    toast(r.format === "qcow2" ? "已从 UTM 格式转换完成" : "硬盘已导入");
+  } catch (err) {
+    await call("remove", { name: HDA }).catch(() => {});
+    meta.hda = null; meta.state = null; saveMeta();
+    alert("导入失败（可能是空间不够或文件格式不对）：" + err.message);
+  }
+  refreshHome();
+};
+$("bImportCd").onclick = () => { $("fCd").value = ""; $("fCd").click(); };
+$("fCd").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    await doImport(f, CD);
+    meta.cd = { name: f.name }; saveMeta();
+    toast("光盘已导入");
+  } catch (err) {
+    await call("remove", { name: CD }).catch(() => {});
+    meta.cd = null; saveMeta();
+    alert("导入失败：" + err.message);
+  }
+  refreshHome();
+};
+$("cBootCd").onchange = (e) => { meta.bootCd = e.target.checked; saveMeta(); refreshHome(); };
+$("bBlank").onclick = async () => {
+  if (!confirm("新建一个 1 GB 空白硬盘？现有硬盘和存档都会被删除。")) return;
+  busy("创建中");
+  try {
+    await call("blank", { target: HDA, size: 1024 * 1024 * 1024 });
+    meta.hda = { name: "空白硬盘", size: 1024 * 1024 * 1024, format: "raw" };
+    meta.state = null; meta.bootCd = true; saveMeta();
+    toast("已创建，记得导入 Win98 安装光盘");
+  } catch (err) {
+    await call("remove", { name: HDA }).catch(() => {});
+    meta.hda = null; saveMeta();
+    alert("创建失败（可能是空间不够）：" + err.message);
+  }
+  unbusy(); refreshHome();
+};
+$("bEjectCd").onclick = async () => { await call("remove", { name: CD }); meta.cd = null; saveMeta(); refreshHome(); };
+$("bDelState").onclick = async () => {
+  if (!confirm("删除存档？下次会重新开机。")) return;
+  await deleteStates(); refreshHome();
+};
+$("bDelAll").onclick = async () => {
+  if (!confirm("删除硬盘、光盘和存档？")) return;
+  for (const n of [HDA, CD, "state0.bin", "state1.bin"]) await call("remove", { name: n });
+  meta = { sens: meta.sens }; saveMeta(); refreshHome();
+};
+async function deleteStates() {
+  await call("remove", { name: "state0.bin" });
+  await call("remove", { name: "state1.bin" });
+  meta.state = null; saveMeta();
+}
+
+/* ---------------- emulator ---------------- */
+let emu = null, running = false;
+
+async function start(resume) {
+  let hda = meta.hda ? await getFile(HDA) : null;
+  let cd = meta.cd ? await getFile(CD) : null;
+  if (hda && !hda.size) hda = null;
+  if (cd && !cd.size) cd = null;
+  if (navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  busy("启动中");
+  document.body.classList.add("running");
+  layout();
+  const opts = {
+    wasm_path: "lib/v86.wasm",
+    bios: { url: "bios/seabios.bin" },
+    vga_bios: { url: "bios/vgabios.bin" },
+    memory_size: MEMORY,
+    vga_memory_size: VGA_MEMORY,
+    screen_container: $("screen_container"),
+    disable_mouse: true,
+    acpi: false,
+    autostart: false,
+  };
+  if (hda) opts.hda = { buffer: hda, async: true };
+  if (cd) opts.cdrom = { buffer: cd, async: true };
+  if (meta.bootCd && cd) opts.boot_order = 0x123;
+  emu = new V86(opts);
+  emu.add_listener("emulator-loaded", async () => {
+    try {
+      if (resume && meta.state) {
+        busy("读取存档");
+        const f = await getFile(`state${meta.state.slot}.bin`);
+        if (!f) throw new Error("找不到存档文件");
+        await emu.restore_state(await f.arrayBuffer());
+      }
+      emu.run();
+      running = true;
+      unbusy();
+      toast(resume && meta.state ? "已回到上次的进度" : "开机中…第一次启动会比较慢");
+    } catch (err) {
+      unbusy();
+      if (confirm("读取存档失败（" + err.message + "）。要重新开机吗？")) { emu.run(); running = true; }
+      else quit();
+    }
+  });
+}
+
+async function saveState(silent) {
+  if (!emu) return;
+  const wasRunning = running;
+  if (!silent) busy("存档中");
+  try {
+    await emu.stop(); running = false;
+    const buf = await emu.save_state();
+    const slot = meta.state ? meta.state.slot ^ 1 : 0;
+    await call("write", { name: `state${slot}.bin`, buf }, [buf]);
+    meta.state = { slot, time: Date.now() }; saveMeta();
+    if (!silent) toast("已存档");
+  } catch (err) {
+    if (!silent) alert("存档失败：" + err.message);
+  } finally {
+    if (!silent) unbusy();
+    if (wasRunning && emu) { emu.run(); running = true; }
+  }
+}
+
+async function quit() {
+  running = false;
+  if (emu) { try { await emu.destroy(); } catch (e) {} emu = null; }
+  $("panel").classList.remove("show");
+  document.body.classList.remove("running");
+  // v86 rewrites the screen container; reset it
+  $("screen_container").innerHTML = "<div></div><canvas></canvas>";
+  refreshHome();
+}
+
+$("bStart").onclick = () => start(true);
+$("bColdBoot").onclick = () => { if (confirm("不读存档、重新开机？（存档会保留，直到你下次存档覆盖它）")) start(false); };
+$("pSave").onclick = () => { $("panel").classList.remove("show"); saveState(false); };
+$("pExit").onclick = async () => { $("panel").classList.remove("show"); await saveState(false); quit(); };
+$("pQuit").onclick = () => { if (confirm("不存档退出？这次开机后的进度会丢失。")) quit(); };
+
+$("pCommit").onclick = async () => {
+  if (!emu) return;
+  if (!confirm("把这段时间对硬盘的修改写进镜像，并删除存档。\n\n请先在 Win98 里“开始 → 关闭系统”，等它关机后再点确定。")) return;
+  busy("整理修改");
+  try {
+    await emu.stop(); running = false;
+    const buf = emu.v86.cpu.devices.ide.primary.master.buffer;
+    const idx = [...buf.block_cache_is_write].sort((a, b) => a - b);
+    const segments = [];
+    let i = 0;
+    while (i < idx.length) {
+      let j = i;
+      while (j + 1 < idx.length && idx[j + 1] === idx[j] + 1 && j - i < 16383) j++;
+      const data = new Uint8Array((j - i + 1) * 256);
+      for (let k = i; k <= j; k++) data.set(buf.block_cache.get(idx[k]), (k - i) * 256);
+      segments.push({ off: idx[i] * 256, data: data.buffer });
+      i = j + 1;
+    }
+    await emu.destroy(); emu = null;
+    await call("patch", { name: HDA, segments }, segments.map((s) => s.data));
+    await deleteStates();
+    unbusy();
+    toast("已写入硬盘镜像");
+    quit();
+  } catch (err) { unbusy(); alert("合并失败：" + err.message); }
+};
+
+/* change CD while running */
+$("pCd").onclick = () => { $("fCd2").value = ""; $("fCd2").click(); };
+$("fCd2").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f || !emu) return;
+  try {
+    await doImport(f, CD);
+    meta.cd = { name: f.name }; saveMeta();
+    const cd = await getFile(CD);
+    await emu.set_cdrom({ buffer: cd, async: true });
+    toast("已插入光盘：" + f.name);
+  } catch (err) { alert("换光盘失败：" + err.message); }
+};
+
+/* pause + save when the app goes to the background */
+document.addEventListener("visibilitychange", () => {
+  if (!emu) return;
+  if (document.hidden) { if (running) saveState(true); }
+});
+
+/* speed readout */
+let lastIns = 0, lastT = 0;
+setInterval(() => {
+  if (!emu || !running || !$("panel").classList.contains("show")) return;
+  const ins = emu.get_instruction_counter(), t = performance.now();
+  if (lastT) {
+    let d = ins - lastIns; if (d < 0) d += 0x100000000;
+    $("pInfo").textContent = "模拟速度 " + (d / ((t - lastT) / 1000) / 1e6).toFixed(0) + " MIPS";
+  }
+  lastIns = ins; lastT = t;
+}, 1000);
+
+/* ---------------- toolbar ---------------- */
+let rightMode = false;
+$("tMenu").onclick = () => { $("panel").classList.toggle("show"); lastT = 0; };
+$("tRight").onclick = () => { rightMode = !rightMode; $("tRight").classList.toggle("on", rightMode); };
+$("tKbd").onclick = () => {
+  const k = $("kbd");
+  if (document.activeElement === k) { k.blur(); $("tKbd").classList.remove("on"); }
+  else { k.focus(); $("tKbd").classList.add("on"); }
+};
+$("kbd").addEventListener("blur", () => $("tKbd").classList.remove("on"));
+$("pSens").value = meta.sens; $("pSensV").textContent = meta.sens;
+$("pSens").oninput = (e) => { meta.sens = +e.target.value; $("pSensV").textContent = meta.sens; saveMeta(); };
+
+const SC = {
+  esc: [0x01], enter: [0x1c], space: [0x39], tab: [0x0f], f1: [0x3b],
+  up: [0xe0, 0x48], down: [0xe0, 0x50], left: [0xe0, 0x4b], right: [0xe0, 0x4d],
+};
+function press(codes) {
+  const up = codes.length === 2 ? [codes[0], codes[1] | 0x80] : [codes[0] | 0x80];
+  emu.keyboard_send_scancodes([...codes, ...up]);
+}
+document.querySelectorAll("#panel .keys button").forEach((b) => {
+  b.onclick = () => {
+    if (!emu) return;
+    const k = b.dataset.k;
+    if (k === "alttab") emu.keyboard_send_scancodes([0x38, 0x0f, 0x8f, 0xb8]);
+    else if (k === "altf4") emu.keyboard_send_scancodes([0x38, 0x3e, 0xbe, 0xb8]);
+    else if (k === "cad") emu.keyboard_send_scancodes([0x1d, 0x38, 0xe0, 0x53, 0xe0, 0xd3, 0xb8, 0x9d]);
+    else press(SC[k]);
+  };
+});
+
+/* ---------------- touch → mouse (trackpad style) ---------------- */
+function audioKick() {
+  try { const ac = emu && emu.speaker_adapter && emu.speaker_adapter.audio_context; if (ac && ac.state !== "running") ac.resume(); } catch (e) {}
+}
+function scaleFactor() {
+  const c = $("screen_container").querySelector("canvas");
+  const sw = $("screen_container").clientWidth, sh = $("screen_container").clientHeight;
+  if (!c || !c.width || !sw) return 1;
+  const shown = Math.min(sw, sh * c.width / c.height); // css px of displayed image width
+  return c.width / shown;
+}
+let accX = 0, accY = 0;
+function moveBy(sdx, sdy) {
+  if (!emu || !running) return;
+  // convert screen deltas to stage deltas when the stage is rotated
+  let dx = sdx, dy = sdy;
+  if (rotated) { dx = sdy; dy = -sdx; }
+  const k = scaleFactor() * meta.sens;
+  accX += dx * k; accY += dy * k;
+  const ix = Math.trunc(accX), iy = Math.trunc(accY);
+  if (ix || iy) {
+    accX -= ix; accY -= iy;
+    emu.bus.send("mouse-delta", [ix, -iy]);
+  }
+}
+function buttons(l, r) { if (emu && running) emu.bus.send("mouse-click", [l, false, r]); }
+function click(right) {
+  buttons(!right, right);
+  setTimeout(() => buttons(false, false), 60);
+}
+
+const ov = $("touch");
+let tp = null, lastTap = 0, dragging = false;
+ov.addEventListener("touchstart", (e) => {
+  e.preventDefault(); audioKick();
+  $("panel").classList.remove("show");
+  if (!tp) {
+    const t = e.changedTouches[0];
+    tp = { id: t.identifier, x: t.clientX, y: t.clientY, t0: performance.now(), moved: 0, fingers: e.touches.length };
+    if (performance.now() - lastTap < 280 && e.touches.length === 1) { dragging = true; buttons(true, false); }
+  }
+  tp.fingers = Math.max(tp.fingers, e.touches.length);
+}, { passive: false });
+ov.addEventListener("touchmove", (e) => {
+  e.preventDefault();
+  if (!tp) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier !== tp.id) continue;
+    const dx = t.clientX - tp.x, dy = t.clientY - tp.y;
+    tp.x = t.clientX; tp.y = t.clientY;
+    tp.moved += Math.abs(dx) + Math.abs(dy);
+    if (tp.fingers === 1 || dragging) moveBy(dx, dy);
+  }
+}, { passive: false });
+function touchEnd(e) {
+  e.preventDefault();
+  if (!tp || e.touches.length) return;
+  const dt = performance.now() - tp.t0;
+  if (dragging) {
+    buttons(false, false); dragging = false; lastTap = 0;
+  } else if (tp.fingers >= 2) {
+    if (dt < 400 && tp.moved < 30) click(true);
+    lastTap = 0;
+  } else if (dt < 250 && tp.moved < 12) {
+    if (rightMode) { click(true); rightMode = false; $("tRight").classList.remove("on"); lastTap = 0; }
+    else { click(false); lastTap = performance.now(); }
+  } else lastTap = 0;
+  tp = null;
+}
+ov.addEventListener("touchend", touchEnd, { passive: false });
+ov.addEventListener("touchcancel", touchEnd, { passive: false });
+
+/* real mouse / trackpad (iPad) */
+let mLast = null;
+ov.addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "mouse") return;
+  audioKick();
+  if (ov.requestPointerLock && document.pointerLockElement !== ov) { try { ov.requestPointerLock(); } catch (err) {} }
+  buttons(!!(e.buttons & 1), !!(e.buttons & 2));
+});
+ov.addEventListener("pointerup", (e) => { if (e.pointerType === "mouse") buttons(!!(e.buttons & 1), !!(e.buttons & 2)); });
+ov.addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse") return;
+  let dx, dy;
+  if (document.pointerLockElement === ov) { dx = e.movementX; dy = e.movementY; }
+  else { dx = mLast ? e.clientX - mLast.x : 0; dy = mLast ? e.clientY - mLast.y : 0; mLast = { x: e.clientX, y: e.clientY }; }
+  moveBy(dx, dy);
+});
+ov.addEventListener("contextmenu", (e) => e.preventDefault());
+
+/* ---------------- boot ---------------- */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+refreshHome();
