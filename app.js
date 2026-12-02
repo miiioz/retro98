@@ -146,6 +146,17 @@ $("bBlank").onclick = async () => {
   }
   unbusy(); refreshHome();
 };
+$("bExport").onclick = async () => {
+  const hda = meta.hda ? await getFile(HDA) : null;
+  if (!hda || !hda.size) { alert("还没有硬盘镜像"); return; }
+  if (meta.state && !confirm("你有存档，存档里这段时间对硬盘的修改还没写进镜像，导出的会是旧的。\n\n建议先：继续游戏 → 在 Win98 里关机 → ☰ → 合并硬盘修改，然后再导出。\n\n仍然现在导出吗？")) return;
+  const url = URL.createObjectURL(hda);
+  const a = document.createElement("a");
+  a.href = url; a.download = "retro98-hda.img";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  toast("开始下载 retro98-hda.img（" + mb(hda.size) + "）", 4000);
+};
 $("bEjectCd").onclick = async () => { await call("remove", { name: CD }); meta.cd = null; saveMeta(); refreshHome(); };
 $("bDelState").onclick = async () => {
   if (!confirm("删除存档？下次会重新开机。")) return;
