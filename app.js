@@ -173,6 +173,89 @@ async function deleteStates() {
   meta.state = null; saveMeta();
 }
 
+/* ---------------- fast disk buffer ----------------
+   v86's built-in AsyncFileBuffer does one FileReader call per disk request,
+   which makes Windows (lots of small reads) very slow. This reads 1 MB chunks,
+   keeps a small cache, and stores written 256-byte blocks in memory exactly
+   like AsyncFileBuffer (same save-state format). */
+const BS = 256, CHUNK = 1 << 20;
+function ChunkedFileBuffer(file, maxChunks) {
+  this.file = file;
+  this.byteLength = file.size;
+  this.maxChunks = maxChunks || 48;
+  this.chunks = new Map();
+  this.pending = new Map();
+  this.block_cache = new Map();
+  this.block_cache_is_write = new Set();
+  this.onload = undefined;
+  this.onprogress = undefined;
+}
+ChunkedFileBuffer.prototype.load = function () { this.onload && this.onload(Object.create(null)); };
+ChunkedFileBuffer.prototype._chunk = function (i) {
+  const c = this.chunks.get(i);
+  if (c) { this.chunks.delete(i); this.chunks.set(i, c); return c; }
+  let p = this.pending.get(i);
+  if (!p) {
+    p = this.file.slice(i * CHUNK, Math.min(this.byteLength, (i + 1) * CHUNK)).arrayBuffer().then((b) => {
+      const u = new Uint8Array(b);
+      this.pending.delete(i);
+      this.chunks.set(i, u);
+      while (this.chunks.size > this.maxChunks) this.chunks.delete(this.chunks.keys().next().value);
+      return u;
+    });
+    this.pending.set(i, p);
+  }
+  return p;
+};
+ChunkedFileBuffer.prototype._assemble = function (offset, len, parts, first) {
+  const out = new Uint8Array(len);
+  for (let k = 0; k < parts.length; k++) {
+    const cStart = (first + k) * CHUNK, c = parts[k];
+    const s = Math.max(offset, cStart), e = Math.min(offset + len, cStart + c.length);
+    if (e > s) out.set(c.subarray(s - cStart, e - cStart), s - offset);
+  }
+  if (this.block_cache.size) {
+    const b0 = offset / BS, n = len / BS;
+    for (let i = 0; i < n; i++) {
+      const blk = this.block_cache.get(b0 + i);
+      if (blk) out.set(blk, i * BS);
+    }
+  }
+  return out;
+};
+ChunkedFileBuffer.prototype.get = function (offset, len, fn) {
+  const first = Math.floor(offset / CHUNK), last = Math.floor((offset + len - 1) / CHUNK);
+  const parts = [];
+  let sync = true;
+  for (let i = first; i <= last; i++) { const c = this._chunk(i); parts.push(c); if (c instanceof Promise) sync = false; }
+  // prefetch the next chunk for sequential reads
+  if (last + 1 < Math.ceil(this.byteLength / CHUNK) && !this.chunks.has(last + 1)) this._chunk(last + 1);
+  if (sync) { fn(this._assemble(offset, len, parts, first)); return; }
+  Promise.all(parts).then((ps) => fn(this._assemble(offset, len, ps, first)));
+};
+ChunkedFileBuffer.prototype.set = function (start, data, fn) {
+  const b0 = start / BS, n = data.length / BS;
+  for (let i = 0; i < n; i++) {
+    const blk = this.block_cache.get(b0 + i);
+    if (blk) blk.set(data.subarray(i * BS, (i + 1) * BS));
+    else this.block_cache.set(b0 + i, data.slice(i * BS, (i + 1) * BS));
+    this.block_cache_is_write.add(b0 + i);
+  }
+  fn();
+};
+// keep v86's geometry detection identical to AsyncFileBuffer (it guesses from size)
+ChunkedFileBuffer.prototype.get_from_cache = function () { return undefined; };
+ChunkedFileBuffer.prototype.get_state = function () {
+  const list = [];
+  for (const [i, b] of this.block_cache) if (this.block_cache_is_write.has(i)) list.push([i, b]);
+  return [list];
+};
+ChunkedFileBuffer.prototype.set_state = function (state) {
+  this.block_cache.clear(); this.block_cache_is_write.clear();
+  for (const [i, b] of state[0]) { this.block_cache.set(i, b); this.block_cache_is_write.add(i); }
+};
+ChunkedFileBuffer.prototype.get_buffer = function (fn) { fn(); };
+
 /* ---------------- emulator ---------------- */
 let emu = null, running = false;
 
@@ -196,8 +279,8 @@ async function start(resume) {
     acpi: false,
     autostart: false,
   };
-  if (hda) opts.hda = { buffer: hda, async: true };
-  if (cd) opts.cdrom = { buffer: cd, async: true };
+  if (hda) opts.hda = new ChunkedFileBuffer(hda, 64);
+  if (cd) opts.cdrom = new ChunkedFileBuffer(cd, 32);
   if (meta.bootCd && cd) opts.boot_order = 0x123;
   emu = new V86(opts);
   emu.add_listener("emulator-loaded", async () => {
@@ -290,7 +373,8 @@ $("fCd2").onchange = async (e) => {
     await doImport(f, CD);
     meta.cd = { name: f.name }; saveMeta();
     const cd = await getFile(CD);
-    await emu.set_cdrom({ buffer: cd, async: true });
+    const b = new ChunkedFileBuffer(cd, 32);
+    emu.v86.cpu.devices.cdrom.set_cdrom(b);
     toast("已插入光盘：" + f.name);
   } catch (err) { alert("换光盘失败：" + err.message); }
 };
