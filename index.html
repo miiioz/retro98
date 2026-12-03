@@ -138,12 +138,15 @@
       <div class="muted">触控灵敏度 <span id="pSensV"></span></div>
       <input type="range" id="pSens" min="0.4" max="3" step="0.1">
       <button id="pCd">💿 换光盘 / 插入光盘</button>
+      <button id="pFiles">📁 用电脑上的文件做成临时光盘（.zip 或多个文件）</button>
+      <button id="pCdBack">💿 插回已导入的光盘</button>
       <button id="pCommit">🧱 合并硬盘修改（先在 Win98 里关机）</button>
       <button class="danger" id="pQuit">不存档直接退出</button>
       <div class="muted">操作：单指拖动=移动鼠标，轻点=左键，双指轻点=右键，快速点两下并按住拖动=拖拽。</div>
     </div>
     <textarea class="phone_keyboard" id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
     <input type="file" id="fCd2">
+    <input type="file" id="fFiles" multiple>
   </div>
 
   <div id="busy"><div class="box"><div id="busyText">请稍候</div><div class="bar"><i id="busyBar"></i></div></div></div>
@@ -151,6 +154,8 @@
 </div>
 
 <script src="lib/libv86.js"></script>
+<script src="lib/pako_inflate.min.js"></script>
+<script src="isomaker.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

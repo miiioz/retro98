@@ -394,6 +394,26 @@ $("fCd2").onchange = async (e) => {
   } catch (err) { alert("换光盘失败：" + err.message); }
 };
 
+/* temporary CD built from host files (not saved; re-insert the imported CD afterwards) */
+$("pFiles").onclick = () => { $("panel").classList.remove("show"); $("fFiles").value = ""; $("fFiles").click(); };
+$("fFiles").onchange = async (e) => {
+  const fl = [...e.target.files]; if (!fl.length || !emu) return;
+  busy("制作光盘");
+  try {
+    const r = await makeIso(fl);
+    emu.v86.cpu.devices.cdrom.set_cdrom(new ChunkedFileBuffer(r.blob, 64));
+    toast("已插入临时光盘（" + r.files + " 个文件），在 Win98 的“我的电脑”里打开光驱", 4000);
+  } catch (err) { alert("制作失败：" + err.message); }
+  unbusy();
+};
+$("pCdBack").onclick = async () => {
+  $("panel").classList.remove("show");
+  const cd = meta.cd ? await getFile(CD) : null;
+  if (!cd || !emu) { toast("还没有导入过光盘"); return; }
+  emu.v86.cpu.devices.cdrom.set_cdrom(new ChunkedFileBuffer(cd, 32));
+  toast("已插回：" + meta.cd.name);
+};
+
 /* pause + save when the app goes to the background */
 document.addEventListener("visibilitychange", () => {
   if (!emu) return;
