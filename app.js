@@ -470,7 +470,10 @@ document.querySelectorAll("#panel .keys button").forEach((b) => {
 });
 
 /* ---------------- touch → mouse (trackpad style) ---------------- */
+// iOS 17+: play game sound even when the ring/silent switch is on silent
+try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
 function audioKick() {
+  try { if (navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch (e) {}
   try { const ac = emu && emu.speaker_adapter && emu.speaker_adapter.audio_context; if (ac && ac.state !== "running") ac.resume(); } catch (e) {}
 }
 function scaleFactor() {
@@ -737,6 +740,9 @@ ov.addEventListener("pointermove", (e) => {
   moveBy(dx, dy);
 });
 ov.addEventListener("contextmenu", (e) => e.preventDefault());
+
+document.addEventListener("touchend", audioKick, { passive: true });
+document.addEventListener("click", audioKick);
 
 /* ---------------- boot ---------------- */
 if ("serviceWorker" in navigator) {
