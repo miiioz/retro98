@@ -492,10 +492,16 @@ function moveBy(sdx, sdy) {
     emu.bus.send("mouse-delta", [ix, -iy]);
   }
 }
-function buttons(l, r) { if (emu && running) emu.bus.send("mouse-click", [l, false, r]); }
+function buttonsNow(l, r) { if (emu && running) emu.bus.send("mouse-click", [l, false, r]); }
+function buttons(l, r) {
+  if (typeof enqueue === "function") return enqueue(async () => { buttonsNow(l, r); await new Promise((res) => setTimeout(res, 15)); });
+  buttonsNow(l, r);
+}
 function click(right) {
   buttons(!right, right);
-  setTimeout(() => buttons(false, false), 60);
+  if (typeof enqueue === "function") enqueue(() => new Promise((res) => setTimeout(res, 60)));
+  else return setTimeout(() => buttonsNow(false, false), 60);
+  buttons(false, false);
 }
 
 const ov = $("touch");
@@ -526,19 +532,30 @@ function toGuest(clientX, clientY) {
     y: Math.max(0, Math.min(h - 1, Math.round((sy - oy) / ky))),
   };
 }
+// Win98 drops PS/2 packets that arrive in a burst, so packets are paced
+// through a queue; button presses go through the same queue to keep order.
+let mq = Promise.resolve();
+const pace = () => new Promise((r) => setTimeout(r, 9));
+function enqueue(fn) { mq = mq.then(fn).catch(() => {}); return mq; }
 function sendRel(dx, dy) {
-  // packets are limited to one byte per axis
+  const pk = [];
   while (dx || dy) {
     const sx = Math.max(-100, Math.min(100, dx)), sy = Math.max(-100, Math.min(100, dy));
-    emu.bus.send("mouse-delta", [sx, -sy]);
-    dx -= sx; dy -= sy;
+    pk.push([sx, -sy]); dx -= sx; dy -= sy;
   }
+  return enqueue(async () => {
+    for (const p of pk) { if (!emu || !running) return; emu.bus.send("mouse-delta", p); await pace(); }
+  });
 }
+let lastMove = 0;
 function moveTo(x, y, rehome) {
-  if (!emu || !running) return;
-  if (rehome) { sendRel(-2000, -2000); gx = 0; gy = 0; }
-  sendRel(x - gx, y - gy);
+  if (!emu || !running) return mq;
+  // re-sync in the corner unless we moved very recently (keeps double-taps fast)
+  if (rehome && performance.now() - lastMove > 1500) { sendRel(-2000, -2000); gx = 0; gy = 0; }
+  lastMove = performance.now();
+  const p = sendRel(x - gx, y - gy);
   gx = x; gy = y;
+  return p;
 }
 
 let tp = null, lastTap = 0, dragging = false, longTimer = null;
