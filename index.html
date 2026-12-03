@@ -66,29 +66,28 @@
   @keyframes rip { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
   /* joystick mode */
   #stick, #btnA, #btnB { position: absolute; z-index: 4; display: none; touch-action: none; -webkit-user-select: none; }
-  body.stickmode.running #stick, body.stickmode.running #btnA, body.stickmode.running #btnB { display: block; }
-  body.padmode.running #tpad, body.padmode.running #btnA, body.padmode.running #btnB { display: block; }
+  body.stickmode.running #stick, body.stickmode.running #btnA { display: block; }
+  body.padmode.running #tpad, body.padmode.running #btnA { display: block; }
   #tpad { position: absolute; z-index: 4; display: none; touch-action: none; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); opacity: .6;
     width: 132px; height: 170px; border-radius: 22px; border: 2px dashed rgba(255,255,255,.28); background: rgba(255,255,255,.06);
     color: rgba(255,255,255,.45); font-size: 12px; text-align: center; display: none; }
   #tpad::before { content: "🕹"; display: block; font-size: 30px; margin-top: 46px; opacity: .7; }
   body.padmode #bar { top: max(8px, env(safe-area-inset-top)); transform: none; }
-  body.padmode #tRight { display: none; }
+
   /* MOBA-style stick: thin white ring + solid white knob */
   #stick { right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%;
     background: rgba(255,255,255,.06); border: 2.5px solid rgba(255,255,255,.75); box-shadow: 0 0 8px rgba(0,0,0,.35), inset 0 0 8px rgba(0,0,0,.25); opacity: .85; }
   #knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
     background: rgba(255,255,255,.95); box-shadow: 0 2px 8px rgba(0,0,0,.45); }
   body.leftstick #stick, body.leftstick #tpad { right: auto; left: max(18px, env(safe-area-inset-left)); }
-  body.leftstick #btnA { left: auto; right: max(16px, env(safe-area-inset-right)); }
-  body.leftstick #btnB { left: auto; right: calc(max(16px, env(safe-area-inset-right)) + 10px); }
+  body.leftstick #btnA { right: auto; left: calc(max(18px, env(safe-area-inset-left)) + 112px); }
   body.leftstick.stickmode #bar, body.leftstick.padmode #bar { top: max(8px, env(safe-area-inset-top)); }
   #btnA, #btnB { border-radius: 50%; color: #fff; font-weight: 700; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
-  #btnA { left: max(16px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); opacity: .75; width: 72px; height: 72px; line-height: 72px; font-size: 16px; background: rgba(47,124,246,.75); }
+  /* click button sits diagonally above-inside the stick, like a MOBA attack button */
+  #btnA { right: calc(max(18px, env(safe-area-inset-right)) + 112px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 112px); opacity: .8; width: 72px; height: 72px; line-height: 72px; font-size: 16px; background: rgba(47,124,246,.75); }
   #btnB { left: calc(max(16px, env(safe-area-inset-left)) + 10px); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 86px); opacity: .75; width: 52px; height: 52px; line-height: 52px; font-size: 13px; background: rgba(255,255,255,.22); }
   #btnA.down, #btnB.down { transform: scale(.92); filter: brightness(1.3); }
   body.stickmode #bar { top: max(8px, env(safe-area-inset-top)); transform: none; }
-  body.stickmode #tRight { display: none; }
   .phone_keyboard { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; z-index: -1; }
 
   /* toolbar sits vertically in the black margin beside the game picture */

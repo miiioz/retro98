@@ -698,7 +698,12 @@ function stickTouch(e) {
 for (const ev of ["touchstart", "touchmove", "touchend", "touchcancel"]) $("stick").addEventListener(ev, stickTouch, { passive: false });
 function padBtn(id, right) {
   const el = $(id);
-  el.addEventListener("touchstart", (e) => { e.preventDefault(); e.stopPropagation(); audioKick(); el.classList.add("down"); ripple(); buttons(!right, right); }, { passive: false });
+  el.addEventListener("touchstart", (e) => {
+    e.preventDefault(); e.stopPropagation(); audioKick(); el.classList.add("down"); ripple();
+    let r = right;
+    if (!r && rightMode) { r = true; rightMode = false; $("tRight").classList.remove("on"); } // 右键 toggle in the toolbar
+    buttons(!r, r);
+  }, { passive: false });
   const up = (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove("down"); buttons(false, false); };
   el.addEventListener("touchend", up, { passive: false });
   el.addEventListener("touchcancel", up, { passive: false });
