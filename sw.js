@@ -1,5 +1,5 @@
 // Offline cache for the launcher itself (disk images live in OPFS, not here).
-const CACHE = "retro98-v27";
+const CACHE = "retro98-v28";
 const FILES = [
   "./", "index.html", "app.js", "fsworker.js", "manifest.json",
   "lib/libv86.js", "lib/v86.wasm", "lib/pako_inflate.min.js", "isomaker.js", "hand.png",
@@ -16,7 +16,8 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   e.respondWith(
-    fetch(e.request).then((r) => {
+    // "no-cache" revalidates with the server, so a new version shows up on the next launch
+    fetch(e.request, { cache: "no-cache" }).then((r) => {
       if (r.ok && new URL(e.request.url).origin === location.origin) {
         const copy = r.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));

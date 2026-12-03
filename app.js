@@ -739,7 +739,15 @@ ov.addEventListener("pointermove", (e) => {
 ov.addEventListener("contextmenu", (e) => e.preventDefault());
 
 /* ---------------- boot ---------------- */
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+  // a new version took over: reload once, unless a game is running (it will apply next launch)
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloaded || emu) return;
+    reloaded = true; location.reload();
+  });
+}
 refreshHome().then(async () => {
   // open straight into the saved game
   if (meta.autoResume && meta.state && meta.hda && !emu) {
