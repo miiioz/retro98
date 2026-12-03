@@ -740,6 +740,8 @@ function syncModes() {
   $("pCtrl").textContent = "操作方式：" + CTRL_NAMES[meta.ctrl] + "（点击切换）";
   document.body.classList.toggle("stickmode", meta.ctrl === "stick");
   document.body.classList.toggle("padmode", meta.ctrl === "pad");
+  document.body.classList.toggle("leftstick", !!meta.leftStick);
+  $("pSide").textContent = meta.leftStick ? "↔ 摇杆在左边（点击换到右边）" : "↔ 摇杆在右边（点击换到左边）";
   $("pHand").textContent = meta.hand ? "👆 大号可爱指针：开" : "👆 大号可爱指针：关";
   showHand();
   $("pFit").textContent = meta.fit === "fill" ? "🖼 画面：拉伸填满（切换到保持比例）" : "🖼 画面：保持比例（切换到拉伸填满）";
@@ -747,6 +749,7 @@ function syncModes() {
   placeBar();
 }
 $("pCtrl").onclick = () => { meta.ctrl = meta.ctrl === "tap" ? "stick" : meta.ctrl === "stick" ? "pad" : "tap"; saveMeta(); syncModes(); };
+$("pSide").onclick = () => { meta.leftStick = !meta.leftStick; saveMeta(); syncModes(); };
 $("pHand").onclick = () => { meta.hand = !meta.hand; saveMeta(); syncModes(); };
 $("pFit").onclick = () => { meta.fit = meta.fit === "fill" ? "contain" : "fill"; saveMeta(); syncModes(); };
 syncModes();
