@@ -710,9 +710,9 @@ function stickTouch(e) {
   }
   const dx = x - st.x0, dy = y - st.y0, dist = Math.hypot(dx, dy);
   st.max = Math.max(st.max, dist);
-  const R = 55, m = Math.min(1, dist / R), a = Math.atan2(dy, dx);
+  const R = 60, m = Math.min(1, dist / R), a = Math.atan2(dy, dx);
   stickVec = dist < 8 ? { x: 0, y: 0 } : { x: Math.cos(a) * m, y: Math.sin(a) * m };
-  $("knob").style.transform = dist < 1 ? "" : `translate(${Math.cos(a) * m * 36}px, ${Math.sin(a) * m * 36}px)`;
+  $("knob").style.transform = dist < 1 ? "" : `translate(${Math.cos(a) * m * 42}px, ${Math.sin(a) * m * 42}px)`;
   if (!stickTimer) stickTimer = setInterval(stickLoop, 30);
 }
 for (const ev of ["touchstart", "touchmove", "touchend", "touchcancel"]) $("stick").addEventListener(ev, stickTouch, { passive: false });

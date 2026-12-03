@@ -75,12 +75,14 @@
   body.padmode #bar { top: max(8px, env(safe-area-inset-top)); transform: none; }
 
   /* MOBA-style stick: thin white ring + solid white knob */
-  #stick { right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%;
+  #stick { right: calc(env(safe-area-inset-right) + 26px); bottom: calc(env(safe-area-inset-bottom) + 22px); width: 150px; height: 150px; border-radius: 50%;
     background: rgba(255,255,255,.06); border: 2.5px solid rgba(255,255,255,.75); box-shadow: 0 0 8px rgba(0,0,0,.35), inset 0 0 8px rgba(0,0,0,.25); opacity: .55; }
   #knob.grab { background: rgba(120,190,255,.95); }
-  #knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+  /* bigger invisible touch area around the ring */
+  #stick::before { content: ""; position: absolute; inset: -30px; border-radius: 50%; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%;
     background: rgba(255,255,255,.95); box-shadow: 0 2px 8px rgba(0,0,0,.45); }
-  body.leftstick #stick, body.leftstick #tpad { right: auto; left: max(18px, env(safe-area-inset-left)); }
+  body.leftstick #stick, body.leftstick #tpad { right: auto; left: calc(env(safe-area-inset-left) + 26px); }
   body.leftstick #btnA { right: auto; left: calc(max(18px, env(safe-area-inset-left)) + 112px); }
   body.leftstick.stickmode #bar, body.leftstick.padmode #bar { top: max(8px, env(safe-area-inset-top)); }
   #btnA, #btnB { border-radius: 50%; color: #fff; font-weight: 700; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
