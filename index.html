@@ -58,6 +58,12 @@
   #screen_container > div { white-space: pre; font: 14px/14px monospace; color: #ccc; }
   #screen_container canvas[style*="display: none"], #screen_container canvas[style*="display:none"] { display: none !important; }
   #touch { position: absolute; inset: 0; touch-action: none; z-index: 2; }
+  #hand { position: absolute; z-index: 3; width: 44px; height: 44px; margin: -2px 0 0 -14px; pointer-events: none; display: none;
+    background: url(hand.svg) no-repeat center/contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); transition: transform .08s; }
+  #hand.press { transform: scale(.85); }
+  .ripple { position: absolute; z-index: 3; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; pointer-events: none;
+    border: 3px solid rgba(255,220,120,.9); animation: rip .45s ease-out forwards; }
+  @keyframes rip { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
   .phone_keyboard { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; z-index: -1; }
 
   #bar { position: absolute; z-index: 5; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); display: flex; gap: 6px; opacity: .55; transition: opacity .2s; }
@@ -123,6 +129,7 @@
   <div id="run">
     <div id="screen_container"><div></div><canvas></canvas></div>
     <div id="touch"></div>
+    <div id="hand"></div>
     <div id="bar">
       <button id="tRight">右键</button>
       <button id="tKbd">⌨</button>
@@ -139,6 +146,7 @@
       </div>
       <button id="pCtrl">👆</button>
       <button id="pFit">🖼</button>
+      <button id="pHand">👆</button>
       <button id="pMouseFix">🖱 一键优化鼠标（只需一次，先回到 Win98 桌面）</button>
       <div class="muted">触控板模式灵敏度 <span id="pSensV"></span></div>
       <input type="range" id="pSens" min="0.4" max="3" step="0.1">

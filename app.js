@@ -547,6 +547,32 @@ function sendRel(dx, dy) {
     for (const p of pk) { if (!emu || !running) return; emu.bus.send("mouse-delta", p); await pace(); }
   });
 }
+/* big cute pointer drawn by the launcher at the guest cursor position */
+if (meta.hand === undefined) meta.hand = true;
+function guestToStage(x, y) {
+  const box = $("screen_container");
+  const SW = box.clientWidth, SH = box.clientHeight;
+  const { w, h } = guestSize();
+  let kx, ky, ox, oy;
+  if (meta.fit === "fill") { kx = SW / w; ky = SH / h; ox = 0; oy = 0; }
+  else { kx = ky = Math.min(SW / w, SH / h); ox = (SW - w * kx) / 2; oy = (SH - h * ky) / 2; }
+  return { x: ox + x * kx, y: oy + y * ky };
+}
+function showHand() {
+  const el = $("hand");
+  if (!meta.hand || meta.ctrl !== "tap" || !lastMove) { el.style.display = "none"; return; }
+  const p = guestToStage(gx, gy);
+  el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.display = "block";
+}
+function ripple() {
+  if (!meta.hand || meta.ctrl !== "tap") return;
+  const p = guestToStage(gx, gy), r = document.createElement("div");
+  r.className = "ripple"; r.style.left = p.x + "px"; r.style.top = p.y + "px";
+  $("run").appendChild(r); setTimeout(() => r.remove(), 500);
+  $("hand").classList.add("press"); setTimeout(() => $("hand").classList.remove("press"), 120);
+}
+window.addEventListener("resize", () => setTimeout(showHand, 50));
+
 let lastMove = 0;
 function moveTo(x, y, rehome) {
   if (!emu || !running) return mq;
@@ -555,6 +581,7 @@ function moveTo(x, y, rehome) {
   lastMove = performance.now();
   const p = sendRel(x - gx, y - gy);
   gx = x; gy = y;
+  showHand();
   return p;
 }
 
@@ -611,6 +638,7 @@ function touchEnd(e) {
     if (dragging) { buttons(false, false); dragging = false; }
     else if (tp.fingers >= 2) { if (dt < 400) click(true); }
     else if (!tp.long) {
+      ripple();
       if (rightMode) { click(true); rightMode = false; $("tRight").classList.remove("on"); }
       else click(false);
     }
@@ -634,10 +662,13 @@ ov.addEventListener("touchcancel", touchEnd, { passive: false });
 /* ---- control mode / screen fit toggles ---- */
 function syncModes() {
   $("pCtrl").textContent = meta.ctrl === "tap" ? "👆 操作方式：点哪里点哪里（切换到触控板）" : "🖐 操作方式：触控板（切换到点哪里点哪里）";
+  $("pHand").textContent = meta.hand ? "👆 大号可爱指针：开" : "👆 大号可爱指针：关";
+  showHand();
   $("pFit").textContent = meta.fit === "fill" ? "🖼 画面：拉伸填满（切换到保持比例）" : "🖼 画面：保持比例（切换到拉伸填满）";
   $("screen_container").classList.toggle("fill", meta.fit === "fill");
 }
 $("pCtrl").onclick = () => { meta.ctrl = meta.ctrl === "tap" ? "pad" : "tap"; saveMeta(); syncModes(); };
+$("pHand").onclick = () => { meta.hand = !meta.hand; saveMeta(); syncModes(); };
 $("pFit").onclick = () => { meta.fit = meta.fit === "fill" ? "contain" : "fill"; saveMeta(); syncModes(); };
 syncModes();
 
