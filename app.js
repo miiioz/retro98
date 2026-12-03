@@ -571,12 +571,11 @@ window.addEventListener("resize", () => setTimeout(placeBar, 60));
 setInterval(() => { if (running) placeBar(); }, 2000);
 function showHand() {
   const el = $("hand");
-  if (!meta.hand || meta.ctrl === "pad" || !lastMove) { el.style.display = "none"; return; }
+  if (!meta.hand || !lastMove) { el.style.display = "none"; return; }
   const p = guestToStage(gx, gy);
   el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.display = "block";
 }
 function ripple() {
-  if (meta.ctrl === "pad") return;
   const p = guestToStage(gx, gy), r = document.createElement("div");
   r.className = "ripple"; r.style.left = p.x + "px"; r.style.top = p.y + "px";
   $("run").appendChild(r); setTimeout(() => r.remove(), 500);
@@ -600,7 +599,7 @@ let tp = null, lastTap = 0, dragging = false, longTimer = null;
 ov.addEventListener("touchstart", (e) => {
   e.preventDefault(); audioKick();
   $("panel").classList.remove("show");
-  if (meta.ctrl !== "pad") {
+  if (true) {
     if (!tp) {
       const t = e.changedTouches[0];
       const g = toGuest(t.clientX, t.clientY);
@@ -625,7 +624,7 @@ ov.addEventListener("touchmove", (e) => {
   if (!tp) return;
   for (const t of e.changedTouches) {
     if (t.identifier !== tp.id) continue;
-    if (meta.ctrl !== "pad") {
+    if (true) {
       tp.moved = Math.abs(t.clientX - tp.x0) + Math.abs(t.clientY - tp.y0);
       if (tp.fingers > 1 || tp.long) continue;
       const g = toGuest(t.clientX, t.clientY);
@@ -645,7 +644,7 @@ function touchEnd(e) {
   if (!tp || e.touches.length) return;
   const dt = performance.now() - tp.t0;
   clearTimeout(longTimer);
-  if (meta.ctrl !== "pad") {
+  if (true) {
     if (dragging) { buttons(false, false); dragging = false; }
     else if (tp.fingers >= 2) { if (dt < 400) click(true); }
     else if (!tp.long) {
@@ -706,11 +705,41 @@ function padBtn(id, right) {
 }
 padBtn("btnA", false); padBtn("btnB", true);
 
+/* trackpad zone (kept away from the screen edges so iOS swipe gestures don't fire) */
+let tz = null;
+function tpadPoint(t) { let x = t.clientX, y = t.clientY; if (rotated) { const ox = x; x = y; y = -ox; } return { x, y }; }
+$("tpad").addEventListener("touchstart", (e) => {
+  e.preventDefault(); e.stopPropagation(); audioKick();
+  const t = e.changedTouches[0], p = tpadPoint(t);
+  if (!lastMove) { const g = guestSize(); moveTo(g.w >> 1, g.h >> 1, true); }
+  tz = { id: t.identifier, x: p.x, y: p.y, t0: performance.now(), moved: 0 };
+}, { passive: false });
+$("tpad").addEventListener("touchmove", (e) => {
+  e.preventDefault(); e.stopPropagation();
+  if (!tz) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier !== tz.id) continue;
+    const p = tpadPoint(t), dx = p.x - tz.x, dy = p.y - tz.y;
+    tz.x = p.x; tz.y = p.y; tz.moved += Math.abs(dx) + Math.abs(dy);
+    const { w, h } = guestSize(), k = 1.6 * meta.sens;
+    const nx = Math.max(0, Math.min(w - 1, Math.round(gx + dx * k))), ny = Math.max(0, Math.min(h - 1, Math.round(gy + dy * k)));
+    if (nx !== gx || ny !== gy) { emu.bus.send("mouse-delta", [nx - gx, -(ny - gy)]); gx = nx; gy = ny; lastMove = performance.now(); showHand(); }
+  }
+}, { passive: false });
+const tpadEnd = (e) => {
+  e.preventDefault(); e.stopPropagation();
+  if (tz && performance.now() - tz.t0 < 250 && tz.moved < 10) { ripple(); click(false); }
+  tz = null;
+};
+$("tpad").addEventListener("touchend", tpadEnd, { passive: false });
+$("tpad").addEventListener("touchcancel", tpadEnd, { passive: false });
+
 /* ---- control mode / screen fit toggles ---- */
 const CTRL_NAMES = { tap: "👆 点哪里点哪里", stick: "🕹 摇杆 + 按钮", pad: "🖐 触控板" };
 function syncModes() {
   $("pCtrl").textContent = "操作方式：" + CTRL_NAMES[meta.ctrl] + "（点击切换）";
   document.body.classList.toggle("stickmode", meta.ctrl === "stick");
+  document.body.classList.toggle("padmode", meta.ctrl === "pad");
   $("pHand").textContent = meta.hand ? "👆 大号可爱指针：开" : "👆 大号可爱指针：关";
   showHand();
   $("pFit").textContent = meta.fit === "fill" ? "🖼 画面：拉伸填满（切换到保持比例）" : "🖼 画面：保持比例（切换到拉伸填满）";
