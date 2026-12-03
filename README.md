@@ -41,3 +41,4 @@
 - v86：BSD-2-Clause（`lib/LICENSE-v86.txt`）
 - SeaBIOS / VGABIOS：LGPL（`bios/COPYING.LESSER`）
 - pako：MIT + Zlib
+- lib/libv86.js: patched audio worklet to drop queued audio beyond ~140 ms (reduces sound delay)
