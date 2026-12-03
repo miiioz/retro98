@@ -11,6 +11,7 @@ let meta = {};
 try { meta = JSON.parse(localStorage.getItem("retro98") || "{}"); } catch (e) { meta = {}; }
 function saveMeta() { try { localStorage.setItem("retro98", JSON.stringify(meta)); } catch (e) {} }
 if (meta.sens === undefined) meta.sens = 1.2;
+if (meta.autoResume === undefined) meta.autoResume = true;
 
 /* ---------------- storage worker ---------------- */
 const worker = new Worker("fsworker.js");
@@ -114,7 +115,13 @@ $("fHda").onchange = async (e) => {
     meta.hda = null; meta.state = null; saveMeta();
     alert("导入失败（可能是空间不够或文件格式不对）：" + err.message);
   }
-  refreshHome();
+  refreshHome().then(async () => {
+  // open straight into the saved game
+  if (meta.autoResume && meta.state && meta.hda && !emu) {
+    const hda = await getFile(HDA);
+    if (hda && hda.size) start(true);
+  }
+});
 };
 $("bImportCd").onclick = () => { $("fCd").value = ""; $("fCd").click(); };
 $("fCd").onchange = async (e) => {
@@ -128,8 +135,16 @@ $("fCd").onchange = async (e) => {
     meta.cd = null; saveMeta();
     alert("导入失败：" + err.message);
   }
-  refreshHome();
+  refreshHome().then(async () => {
+  // open straight into the saved game
+  if (meta.autoResume && meta.state && meta.hda && !emu) {
+    const hda = await getFile(HDA);
+    if (hda && hda.size) start(true);
+  }
+});
 };
+$("cAuto").checked = !!meta.autoResume;
+$("cAuto").onchange = (e) => { meta.autoResume = e.target.checked; saveMeta(); };
 $("cBootCd").onchange = (e) => { meta.bootCd = e.target.checked; saveMeta(); refreshHome(); };
 $("bBlank").onclick = async () => {
   if (!confirm("新建一个 1 GB 空白硬盘？现有硬盘和存档都会被删除。")) return;
@@ -144,7 +159,13 @@ $("bBlank").onclick = async () => {
     meta.hda = null; saveMeta();
     alert("创建失败（可能是空间不够）：" + err.message);
   }
-  unbusy(); refreshHome();
+  unbusy(); refreshHome().then(async () => {
+  // open straight into the saved game
+  if (meta.autoResume && meta.state && meta.hda && !emu) {
+    const hda = await getFile(HDA);
+    if (hda && hda.size) start(true);
+  }
+});
 };
 $("bExport").onclick = async () => {
   const hda = meta.hda ? await getFile(HDA) : null;
@@ -160,12 +181,24 @@ $("bExport").onclick = async () => {
 $("bEjectCd").onclick = async () => { await call("remove", { name: CD }); meta.cd = null; saveMeta(); refreshHome(); };
 $("bDelState").onclick = async () => {
   if (!confirm("删除存档？下次会重新开机。")) return;
-  await deleteStates(); refreshHome();
+  await deleteStates(); refreshHome().then(async () => {
+  // open straight into the saved game
+  if (meta.autoResume && meta.state && meta.hda && !emu) {
+    const hda = await getFile(HDA);
+    if (hda && hda.size) start(true);
+  }
+});
 };
 $("bDelAll").onclick = async () => {
   if (!confirm("删除硬盘、光盘和存档？")) return;
   for (const n of [HDA, CD, "state0.bin", "state1.bin"]) await call("remove", { name: n });
-  meta = { sens: meta.sens }; saveMeta(); refreshHome();
+  meta = { sens: meta.sens }; saveMeta(); refreshHome().then(async () => {
+  // open straight into the saved game
+  if (meta.autoResume && meta.state && meta.hda && !emu) {
+    const hda = await getFile(HDA);
+    if (hda && hda.size) start(true);
+  }
+});
 };
 async function deleteStates() {
   await call("remove", { name: "state0.bin" });
@@ -344,7 +377,13 @@ async function quit() {
   document.body.classList.remove("running");
   // v86 rewrites the screen container; reset it
   $("screen_container").innerHTML = "<div></div><canvas></canvas>";
-  refreshHome();
+  refreshHome().then(async () => {
+  // open straight into the saved game
+  if (meta.autoResume && meta.state && meta.hda && !emu) {
+    const hda = await getFile(HDA);
+    if (hda && hda.size) start(true);
+  }
+});
 }
 
 $("bStart").onclick = () => start(true);
@@ -556,4 +595,10 @@ ov.addEventListener("contextmenu", (e) => e.preventDefault());
 
 /* ---------------- boot ---------------- */
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-refreshHome();
+refreshHome().then(async () => {
+  // open straight into the saved game
+  if (meta.autoResume && meta.state && meta.hda && !emu) {
+    const hda = await getFile(HDA);
+    if (hda && hda.size) start(true);
+  }
+});
