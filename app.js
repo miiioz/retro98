@@ -499,10 +499,64 @@ function click(right) {
 }
 
 const ov = $("touch");
-let tp = null, lastTap = 0, dragging = false;
+if (!meta.ctrl) meta.ctrl = "tap";
+if (!meta.fit) meta.fit = "contain";
+
+/* ---- direct-tap mode: the guest cursor jumps to where you touch ----
+   PS/2 mice only report relative movement, so each tap first pushes the
+   cursor into the top-left corner and then moves it by the exact distance.
+   This needs Windows mouse acceleration off (see "optimise mouse"). */
+let gx = 0, gy = 0; // where we believe the guest cursor is
+function guestSize() {
+  const c = $("screen_container").querySelector("canvas");
+  return c && c.width ? { w: c.width, h: c.height } : { w: 640, h: 480 };
+}
+function toGuest(clientX, clientY) {
+  // screen point -> stage point (undo the 90° rotation in portrait)
+  let sx = clientX, sy = clientY;
+  if (rotated) { sx = clientY; sy = window.innerWidth - clientX; }
+  const box = $("screen_container");
+  const SW = box.clientWidth, SH = box.clientHeight;
+  const { w, h } = guestSize();
+  let kx, ky, ox, oy;
+  if (meta.fit === "fill") { kx = SW / w; ky = SH / h; ox = 0; oy = 0; }
+  else { kx = ky = Math.min(SW / w, SH / h); ox = (SW - w * kx) / 2; oy = (SH - h * ky) / 2; }
+  return {
+    x: Math.max(0, Math.min(w - 1, Math.round((sx - ox) / kx))),
+    y: Math.max(0, Math.min(h - 1, Math.round((sy - oy) / ky))),
+  };
+}
+function sendRel(dx, dy) {
+  // packets are limited to one byte per axis
+  while (dx || dy) {
+    const sx = Math.max(-100, Math.min(100, dx)), sy = Math.max(-100, Math.min(100, dy));
+    emu.bus.send("mouse-delta", [sx, -sy]);
+    dx -= sx; dy -= sy;
+  }
+}
+function moveTo(x, y, rehome) {
+  if (!emu || !running) return;
+  if (rehome) { sendRel(-2000, -2000); gx = 0; gy = 0; }
+  sendRel(x - gx, y - gy);
+  gx = x; gy = y;
+}
+
+let tp = null, lastTap = 0, dragging = false, longTimer = null;
 ov.addEventListener("touchstart", (e) => {
   e.preventDefault(); audioKick();
   $("panel").classList.remove("show");
+  if (meta.ctrl === "tap") {
+    if (!tp) {
+      const t = e.changedTouches[0];
+      const g = toGuest(t.clientX, t.clientY);
+      tp = { id: t.identifier, x0: t.clientX, y0: t.clientY, t0: performance.now(), moved: 0, fingers: e.touches.length, long: false };
+      moveTo(g.x, g.y, true);
+      clearTimeout(longTimer);
+      longTimer = setTimeout(() => { if (tp && !dragging && tp.moved < 12 && tp.fingers === 1) { tp.long = true; click(true); if (navigator.vibrate) navigator.vibrate(15); } }, 550);
+    }
+    tp.fingers = Math.max(tp.fingers, e.touches.length);
+    return;
+  }
   if (!tp) {
     const t = e.changedTouches[0];
     tp = { id: t.identifier, x: t.clientX, y: t.clientY, t0: performance.now(), moved: 0, fingers: e.touches.length };
@@ -510,21 +564,42 @@ ov.addEventListener("touchstart", (e) => {
   }
   tp.fingers = Math.max(tp.fingers, e.touches.length);
 }, { passive: false });
+
 ov.addEventListener("touchmove", (e) => {
   e.preventDefault();
   if (!tp) return;
   for (const t of e.changedTouches) {
     if (t.identifier !== tp.id) continue;
+    if (meta.ctrl === "tap") {
+      tp.moved = Math.abs(t.clientX - tp.x0) + Math.abs(t.clientY - tp.y0);
+      if (tp.fingers > 1 || tp.long) continue;
+      const g = toGuest(t.clientX, t.clientY);
+      if (!dragging && tp.moved >= 12) { dragging = true; clearTimeout(longTimer); buttons(true, false); }
+      if (dragging) moveTo(g.x, g.y, false);
+      continue;
+    }
     const dx = t.clientX - tp.x, dy = t.clientY - tp.y;
     tp.x = t.clientX; tp.y = t.clientY;
     tp.moved += Math.abs(dx) + Math.abs(dy);
     if (tp.fingers === 1 || dragging) moveBy(dx, dy);
   }
 }, { passive: false });
+
 function touchEnd(e) {
   e.preventDefault();
   if (!tp || e.touches.length) return;
   const dt = performance.now() - tp.t0;
+  clearTimeout(longTimer);
+  if (meta.ctrl === "tap") {
+    if (dragging) { buttons(false, false); dragging = false; }
+    else if (tp.fingers >= 2) { if (dt < 400) click(true); }
+    else if (!tp.long) {
+      if (rightMode) { click(true); rightMode = false; $("tRight").classList.remove("on"); }
+      else click(false);
+    }
+    tp = null;
+    return;
+  }
   if (dragging) {
     buttons(false, false); dragging = false; lastTap = 0;
   } else if (tp.fingers >= 2) {
@@ -538,6 +613,47 @@ function touchEnd(e) {
 }
 ov.addEventListener("touchend", touchEnd, { passive: false });
 ov.addEventListener("touchcancel", touchEnd, { passive: false });
+
+/* ---- control mode / screen fit toggles ---- */
+function syncModes() {
+  $("pCtrl").textContent = meta.ctrl === "tap" ? "👆 操作方式：点哪里点哪里（切换到触控板）" : "🖐 操作方式：触控板（切换到点哪里点哪里）";
+  $("pFit").textContent = meta.fit === "fill" ? "🖼 画面：拉伸填满（切换到保持比例）" : "🖼 画面：保持比例（切换到拉伸填满）";
+  $("screen_container").classList.toggle("fill", meta.fit === "fill");
+}
+$("pCtrl").onclick = () => { meta.ctrl = meta.ctrl === "tap" ? "pad" : "tap"; saveMeta(); syncModes(); };
+$("pFit").onclick = () => { meta.fit = meta.fit === "fill" ? "contain" : "fill"; saveMeta(); syncModes(); };
+syncModes();
+
+/* ---- one-time Windows 98 mouse setup: turn off pointer acceleration ---- */
+$("pMouseFix").onclick = async () => {
+  $("panel").classList.remove("show");
+  if (!emu || !running) return;
+  if (!confirm("在 Win98 里关闭鼠标加速，让“点哪里点哪里”变准。\n\n请先回到 Win98 桌面（退出游戏）。完成后 Win98 会自动重启一次。\n\n继续吗？")) return;
+  const reg = "REGEDIT4\r\n\r\n" +
+    "[HKEY_CURRENT_USER\\Control Panel\\Mouse]\r\n\"MouseSpeed\"=\"0\"\r\n\"MouseThreshold1\"=\"0\"\r\n\"MouseThreshold2\"=\"0\"\r\n\r\n" +
+    "[HKEY_USERS\\.DEFAULT\\Control Panel\\Mouse]\r\n\"MouseSpeed\"=\"0\"\r\n\"MouseThreshold1\"=\"0\"\r\n\"MouseThreshold2\"=\"0\"\r\n\r\n";
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const winR = async (cmd) => {
+    emu.keyboard_send_scancodes([0xe0, 0x5b, 0x13, 0x93, 0xe0, 0xdb]); await wait(2500);
+    await emu.keyboard_send_text(cmd, 25); await wait(800);
+    emu.keyboard_send_scancodes([0x1c, 0x9c]);
+  };
+  busy("设置鼠标");
+  try {
+    const iso = await makeIso([new File([reg], "MOUSE.REG")]);
+    emu.v86.cpu.devices.cdrom.set_cdrom(new ChunkedFileBuffer(iso.blob, 8));
+    await wait(4000);
+    await winR("regedit /s D:\\MOUSE.REG");
+    await wait(6000);
+    const cd = meta.cd ? await getFile(CD) : null;
+    if (cd) emu.v86.cpu.devices.cdrom.set_cdrom(new ChunkedFileBuffer(cd, 32));
+    await wait(3000);
+    meta.mouseFixed = true; saveMeta();
+    await winR("rundll32 shell32.dll,SHExitWindowsEx 2");
+    unbusy();
+    toast("已设置，Win98 正在重启", 4000);
+  } catch (err) { unbusy(); alert("设置失败：" + err.message); }
+};
 
 /* real mouse / trackpad (iPad) */
 let mLast = null;
