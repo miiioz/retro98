@@ -66,7 +66,7 @@
   @keyframes rip { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
   /* joystick mode */
   #stick, #btnA, #btnB { position: absolute; z-index: 4; display: none; touch-action: none; -webkit-user-select: none; }
-  body.stickmode.running #stick, body.stickmode.running #btnA { display: block; }
+  body.stickmode.running #stick { display: block; }
   body.padmode.running #tpad, body.padmode.running #btnA { display: block; }
   #tpad { position: absolute; z-index: 4; display: none; touch-action: none; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); opacity: .6;
     width: 132px; height: 170px; border-radius: 22px; border: 2px dashed rgba(255,255,255,.28); background: rgba(255,255,255,.06);
@@ -76,7 +76,8 @@
 
   /* MOBA-style stick: thin white ring + solid white knob */
   #stick { right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 132px; height: 132px; border-radius: 50%;
-    background: rgba(255,255,255,.06); border: 2.5px solid rgba(255,255,255,.75); box-shadow: 0 0 8px rgba(0,0,0,.35), inset 0 0 8px rgba(0,0,0,.25); opacity: .85; }
+    background: rgba(255,255,255,.06); border: 2.5px solid rgba(255,255,255,.75); box-shadow: 0 0 8px rgba(0,0,0,.35), inset 0 0 8px rgba(0,0,0,.25); opacity: .55; }
+  #knob.grab { background: rgba(120,190,255,.95); }
   #knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
     background: rgba(255,255,255,.95); box-shadow: 0 2px 8px rgba(0,0,0,.45); }
   body.leftstick #stick, body.leftstick #tpad { right: auto; left: max(18px, env(safe-area-inset-left)); }
@@ -189,7 +190,7 @@
       <button id="pCdBack">💿 插回已导入的光盘</button>
       <button id="pCommit">🧱 合并硬盘修改（先在 Win98 里关机）</button>
       <button class="danger" id="pQuit">不存档直接退出</button>
-      <div class="muted">点哪里点哪里：轻点=左键，按住不动=右键，按住拖动=拖拽，双指轻点=右键。<br>摇杆/触控板模式：在左边的摇杆或触控板区域移动鼠标，右边按钮点击；直接点画面也可以。</div>
+      <div class="muted">点哪里点哪里：轻点=左键，按住不动=右键，按住拖动=拖拽，双指轻点=右键。<br>摇杆模式：推摇杆移动鼠标，轻点圆钮＝点击，按住圆钮不动再推＝拖拽；直接点画面也可以。</div>
     </div>
     <textarea class="phone_keyboard" id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
     <input type="file" id="fCd2">

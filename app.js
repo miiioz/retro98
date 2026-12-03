@@ -681,18 +681,38 @@ function stickLoop() {
   const nx = Math.max(0, Math.min(w - 1, gx + dx)), ny = Math.max(0, Math.min(h - 1, gy + dy));
   if (nx !== gx || ny !== gy) { emu.bus.send("mouse-delta", [nx - gx, -(ny - gy)]); gx = nx; gy = ny; lastMove = performance.now(); showHand(); }
 }
+// The stick measures from where the thumb lands, so a quick tap on the knob
+// clicks without moving; holding still for a moment presses the button (drag).
+let st = null;
 function stickTouch(e) {
   e.preventDefault(); e.stopPropagation(); audioKick();
   const t = e.targetTouches[0];
-  const r = $("stick").getBoundingClientRect();
-  if (!t) { stickVec = null; $("knob").style.transform = ""; clearInterval(stickTimer); stickTimer = null; return; }
-  // touch position relative to the stick centre, undoing the portrait rotation
-  let dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2);
-  if (rotated) { const tx = dx; dx = dy; dy = -tx; }
-  const R = 60, m = Math.min(1, Math.hypot(dx, dy) / R), a = Math.atan2(dy, dx);
-  stickVec = m < 0.12 ? { x: 0, y: 0 } : { x: Math.cos(a) * m, y: Math.sin(a) * m };
-  $("knob").style.transform = `translate(${Math.cos(a) * m * 34}px, ${Math.sin(a) * m * 34}px)`;
-  if (!lastMove) { const g = guestSize(); moveTo(g.w >> 1, g.h >> 1, true); }
+  if (!t) {
+    if (st) {
+      clearTimeout(st.hold);
+      if (st.holding) { buttons(false, false); $("knob").classList.remove("grab"); }
+      else if (performance.now() - st.t0 < 300 && st.max < 10) {
+        ripple();
+        if (rightMode) { click(true); rightMode = false; $("tRight").classList.remove("on"); } else click(false);
+      }
+    }
+    st = null; stickVec = null; $("knob").style.transform = ""; clearInterval(stickTimer); stickTimer = null;
+    return;
+  }
+  let x = t.clientX, y = t.clientY;
+  if (rotated) { const ox = x; x = y; y = -ox; }
+  if (!st || e.type === "touchstart") {
+    st = { x0: x, y0: y, t0: performance.now(), max: 0, holding: false };
+    if (!lastMove) { const g = guestSize(); moveTo(g.w >> 1, g.h >> 1, true); }
+    st.hold = setTimeout(() => {
+      if (st && st.max < 10) { st.holding = true; buttons(true, false); $("knob").classList.add("grab"); if (navigator.vibrate) navigator.vibrate(20); }
+    }, 420);
+  }
+  const dx = x - st.x0, dy = y - st.y0, dist = Math.hypot(dx, dy);
+  st.max = Math.max(st.max, dist);
+  const R = 55, m = Math.min(1, dist / R), a = Math.atan2(dy, dx);
+  stickVec = dist < 8 ? { x: 0, y: 0 } : { x: Math.cos(a) * m, y: Math.sin(a) * m };
+  $("knob").style.transform = dist < 1 ? "" : `translate(${Math.cos(a) * m * 36}px, ${Math.sin(a) * m * 36}px)`;
   if (!stickTimer) stickTimer = setInterval(stickLoop, 30);
 }
 for (const ev of ["touchstart", "touchmove", "touchend", "touchcancel"]) $("stick").addEventListener(ev, stickTouch, { passive: false });

@@ -1,5 +1,5 @@
 // Offline cache for the launcher itself (disk images live in OPFS, not here).
-const CACHE = "retro98-v23";
+const CACHE = "retro98-v24";
 const FILES = [
   "./", "index.html", "app.js", "fsworker.js", "manifest.json",
   "lib/libv86.js", "lib/v86.wasm", "lib/pako_inflate.min.js", "isomaker.js", "hand.png",
