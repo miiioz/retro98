@@ -548,7 +548,8 @@ function sendRel(dx, dy) {
   });
 }
 /* big cute pointer drawn by the launcher at the guest cursor position */
-if (meta.hand === undefined) meta.hand = true;
+if (meta.handV2 === undefined) { meta.hand = false; meta.handV2 = true; } // game draws its own cursor
+
 function guestToStage(x, y) {
   const box = $("screen_container");
   const SW = box.clientWidth, SH = box.clientHeight;
@@ -565,11 +566,11 @@ function showHand() {
   el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.display = "block";
 }
 function ripple() {
-  if (!meta.hand || meta.ctrl !== "tap") return;
+  if (meta.ctrl !== "tap") return;
   const p = guestToStage(gx, gy), r = document.createElement("div");
   r.className = "ripple"; r.style.left = p.x + "px"; r.style.top = p.y + "px";
   $("run").appendChild(r); setTimeout(() => r.remove(), 500);
-  $("hand").classList.add("press"); setTimeout(() => $("hand").classList.remove("press"), 120);
+  if (meta.hand) $("hand").classList.add("press"); setTimeout(() => $("hand").classList.remove("press"), 120);
 }
 window.addEventListener("resize", () => setTimeout(showHand, 50));
 
