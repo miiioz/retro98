@@ -115,13 +115,7 @@ $("fHda").onchange = async (e) => {
     meta.hda = null; meta.state = null; saveMeta();
     alert("导入失败（可能是空间不够或文件格式不对）：" + err.message);
   }
-  refreshHome().then(async () => {
-  // open straight into the saved game
-  if (meta.autoResume && meta.state && meta.hda && !emu) {
-    const hda = await getFile(HDA);
-    if (hda && hda.size) start(true);
-  }
-});
+  refreshHome();
 };
 $("bImportCd").onclick = () => { $("fCd").value = ""; $("fCd").click(); };
 $("fCd").onchange = async (e) => {
@@ -135,13 +129,7 @@ $("fCd").onchange = async (e) => {
     meta.cd = null; saveMeta();
     alert("导入失败：" + err.message);
   }
-  refreshHome().then(async () => {
-  // open straight into the saved game
-  if (meta.autoResume && meta.state && meta.hda && !emu) {
-    const hda = await getFile(HDA);
-    if (hda && hda.size) start(true);
-  }
-});
+  refreshHome();
 };
 $("cAuto").checked = !!meta.autoResume;
 $("cAuto").onchange = (e) => { meta.autoResume = e.target.checked; saveMeta(); };
@@ -159,13 +147,7 @@ $("bBlank").onclick = async () => {
     meta.hda = null; saveMeta();
     alert("创建失败（可能是空间不够）：" + err.message);
   }
-  unbusy(); refreshHome().then(async () => {
-  // open straight into the saved game
-  if (meta.autoResume && meta.state && meta.hda && !emu) {
-    const hda = await getFile(HDA);
-    if (hda && hda.size) start(true);
-  }
-});
+  unbusy(); refreshHome();
 };
 $("bExport").onclick = async () => {
   const hda = meta.hda ? await getFile(HDA) : null;
@@ -181,24 +163,12 @@ $("bExport").onclick = async () => {
 $("bEjectCd").onclick = async () => { await call("remove", { name: CD }); meta.cd = null; saveMeta(); refreshHome(); };
 $("bDelState").onclick = async () => {
   if (!confirm("删除存档？下次会重新开机。")) return;
-  await deleteStates(); refreshHome().then(async () => {
-  // open straight into the saved game
-  if (meta.autoResume && meta.state && meta.hda && !emu) {
-    const hda = await getFile(HDA);
-    if (hda && hda.size) start(true);
-  }
-});
+  await deleteStates(); refreshHome();
 };
 $("bDelAll").onclick = async () => {
   if (!confirm("删除硬盘、光盘和存档？")) return;
   for (const n of [HDA, CD, "state0.bin", "state1.bin"]) await call("remove", { name: n });
-  meta = { sens: meta.sens }; saveMeta(); refreshHome().then(async () => {
-  // open straight into the saved game
-  if (meta.autoResume && meta.state && meta.hda && !emu) {
-    const hda = await getFile(HDA);
-    if (hda && hda.size) start(true);
-  }
-});
+  meta = { sens: meta.sens }; saveMeta(); refreshHome();
 };
 async function deleteStates() {
   await call("remove", { name: "state0.bin" });
@@ -377,13 +347,7 @@ async function quit() {
   document.body.classList.remove("running");
   // v86 rewrites the screen container; reset it
   $("screen_container").innerHTML = "<div></div><canvas></canvas>";
-  refreshHome().then(async () => {
-  // open straight into the saved game
-  if (meta.autoResume && meta.state && meta.hda && !emu) {
-    const hda = await getFile(HDA);
-    if (hda && hda.size) start(true);
-  }
-});
+  refreshHome();
 }
 
 $("bStart").onclick = () => start(true);
