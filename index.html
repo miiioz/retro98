@@ -13,7 +13,10 @@
 <link rel="apple-touch-icon" href="icon-180.png?v=3">
 <link rel="icon" href="icon-192.png">
 <style>
-  :root { --w: 100vw; --h: 100vh; --accent: #2f7cf6; }
+  :root { --w: 100vw; --h: 100vh; --accent: #2f7cf6;
+    /* safe-area insets in stage coordinates (the stage is rotated in portrait) */
+    --sl: env(safe-area-inset-left); --sr: env(safe-area-inset-right); --st: env(safe-area-inset-top); --sb: env(safe-area-inset-bottom); }
+  body.portrait { --sl: env(safe-area-inset-top); --sr: env(safe-area-inset-bottom); --st: env(safe-area-inset-right); --sb: env(safe-area-inset-left); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #eee;
     font: 15px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
@@ -25,7 +28,7 @@
   body.portrait #stage { width: var(--h); height: var(--w); transform-origin: top left; transform: rotate(90deg) translateY(-100%); }
 
   /* ---------- home ---------- */
-  #home { position: absolute; inset: 0; display: flex; gap: 18px; padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  #home { position: absolute; inset: 0; display: flex; gap: 18px; padding: max(16px, var(--st)) max(20px, var(--sr)) max(16px, var(--sb)) max(20px, var(--sl));
     background: radial-gradient(circle at 20% 10%, #1d2b44, #0b0f17 70%); overflow-y: auto; }
   #home .col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   h1 { margin: 0; font-size: 26px; letter-spacing: .5px; }
@@ -64,45 +67,18 @@
   .ripple { position: absolute; z-index: 3; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; pointer-events: none;
     border: 3px solid rgba(255,220,120,.9); animation: rip .45s ease-out forwards; }
   @keyframes rip { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
-  /* joystick mode */
-  #stick, #btnA, #btnB { position: absolute; z-index: 4; display: none; touch-action: none; -webkit-user-select: none; }
-  body.stickmode.running #stick { display: block; }
-  body.padmode.running #tpad, body.padmode.running #btnA { display: block; }
-  #tpad { position: absolute; z-index: 4; display: none; touch-action: none; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); opacity: .6;
-    width: 132px; height: 170px; border-radius: 22px; border: 2px dashed rgba(255,255,255,.28); background: rgba(255,255,255,.06);
-    color: rgba(255,255,255,.45); font-size: 12px; text-align: center; display: none; }
-  #tpad::before { content: "🕹"; display: block; font-size: 30px; margin-top: 46px; opacity: .7; }
-  body.padmode #bar { top: max(8px, env(safe-area-inset-top)); transform: none; }
-
-  /* MOBA-style stick: thin white ring + solid white knob */
-  #stick { right: calc(env(safe-area-inset-right) + 26px); bottom: calc(env(safe-area-inset-bottom) + 22px); width: 150px; height: 150px; border-radius: 50%;
-    background: rgba(255,255,255,.06); border: 2.5px solid rgba(255,255,255,.75); box-shadow: 0 0 8px rgba(0,0,0,.35), inset 0 0 8px rgba(0,0,0,.25); opacity: .55; }
-  #knob.grab { background: rgba(120,190,255,.95); }
-  /* bigger invisible touch area around the ring */
-  #stick::before { content: ""; position: absolute; inset: -30px; border-radius: 50%; }
-  #knob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%;
-    background: rgba(255,255,255,.95); box-shadow: 0 2px 8px rgba(0,0,0,.45); }
-  body.leftstick #stick, body.leftstick #tpad { right: auto; left: calc(env(safe-area-inset-left) + 26px); }
-  body.leftstick #btnA { right: auto; left: calc(max(18px, env(safe-area-inset-left)) + 112px); }
-  body.leftstick.stickmode #bar, body.leftstick.padmode #bar { top: max(8px, env(safe-area-inset-top)); }
-  #btnA, #btnB { border-radius: 50%; color: #fff; font-weight: 700; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
-  /* click button sits diagonally above-inside the stick, like a MOBA attack button */
-  #btnA { right: calc(max(18px, env(safe-area-inset-right)) + 112px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 112px); opacity: .8; width: 72px; height: 72px; line-height: 72px; font-size: 16px; background: rgba(47,124,246,.75); }
-  #btnB { left: calc(max(16px, env(safe-area-inset-left)) + 10px); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 86px); opacity: .75; width: 52px; height: 52px; line-height: 52px; font-size: 13px; background: rgba(255,255,255,.22); }
-  #btnA.down, #btnB.down { transform: scale(.92); filter: brightness(1.3); }
-  body.stickmode #bar { top: max(8px, env(safe-area-inset-top)); transform: none; }
   .phone_keyboard { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; z-index: -1; }
 
   /* toolbar sits vertically in the black margin beside the game picture */
-  #bar { position: absolute; z-index: 5; top: 50%; right: max(6px, env(safe-area-inset-right)); transform: translateY(-50%);
+  #bar { position: absolute; z-index: 5; top: 50%; right: max(6px, var(--sr)); transform: translateY(-50%);
     display: flex; flex-direction: column; gap: 8px; opacity: .7; transition: opacity .2s; }
   #bar button { width: 44px; height: 44px; padding: 0; text-align: center; border-radius: 12px; background: rgba(255,255,255,.12); font-size: 15px; }
   #bar button.on { background: var(--accent); }
   /* no room beside the picture (stretched mode): shrink to a faint single button */
-  #bar.tight { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); transform: none; opacity: .25; }
+  #bar.tight { top: auto; bottom: max(6px, var(--sb)); transform: none; opacity: .25; }
   #bar.tight #tRight, #bar.tight #tKbd { display: none; }
   #bar.tight:active { opacity: 1; }
-  #panel { position: absolute; z-index: 6; top: 10px; right: calc(max(6px, env(safe-area-inset-right)) + 54px); width: 260px; max-height: calc(100% - 20px); overflow-y: auto;
+  #panel { position: absolute; z-index: 6; top: 10px; right: calc(max(6px, var(--sr)) + 54px); width: 260px; max-height: calc(100% - 20px); overflow-y: auto;
     display: none; flex-direction: column; gap: 7px; padding: 10px; border-radius: 14px; background: rgba(15,20,30,.93); border: 1px solid rgba(255,255,255,.12); }
   #panel.show { display: flex; }
   #panel button { padding: 9px 12px; }
@@ -162,10 +138,6 @@
     <div id="screen_container"><div></div><canvas></canvas></div>
     <div id="touch"></div>
     <div id="hand"></div>
-    <div id="stick"><div id="knob"></div></div>
-    <div id="tpad">触控板<br>滑动移动 · 轻点点击</div>
-    <div id="btnA">点击</div>
-    <div id="btnB">右键</div>
     <div id="bar">
       <button id="tRight">右键</button>
       <button id="tKbd">⌨</button>
@@ -183,7 +155,6 @@
       <button id="pCtrl">👆</button>
       <button id="pFit">🖼</button>
       <button id="pHand">👆</button>
-      <button id="pSide">↔</button>
       <button id="pMouseFix">🖱 一键优化鼠标（只需一次，先回到 Win98 桌面）</button>
       <div class="muted">触控板模式灵敏度 <span id="pSensV"></span></div>
       <input type="range" id="pSens" min="0.4" max="3" step="0.1">
@@ -192,7 +163,7 @@
       <button id="pCdBack">💿 插回已导入的光盘</button>
       <button id="pCommit">🧱 合并硬盘修改（先在 Win98 里关机）</button>
       <button class="danger" id="pQuit">不存档直接退出</button>
-      <div class="muted">点哪里点哪里：轻点=左键，按住不动=右键，按住拖动=拖拽，双指轻点=右键。<br>摇杆模式：推摇杆移动鼠标，轻点圆钮＝点击，按住圆钮不动再推＝拖拽；直接点画面也可以。</div>
+      <div class="muted">点哪里点哪里：轻点=左键，按住不动=右键，按住拖动=拖拽，双指轻点=右键。<br>触控板：单指拖动=移动，轻点=左键，双指轻点=右键，点两下按住拖=拖拽。</div>
     </div>
     <textarea class="phone_keyboard" id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
     <input type="file" id="fCd2">

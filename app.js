@@ -57,13 +57,15 @@ function when(t) { const d = new Date(t); return d.toLocaleDateString() + " " + 
 /* force landscape: rotate stage in portrait */
 let rotated = false;
 function layout() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const vv = window.visualViewport;
+  const w = Math.round(vv ? vv.width : window.innerWidth), h = Math.round(vv ? vv.height : window.innerHeight);
   document.documentElement.style.setProperty("--w", w + "px");
   document.documentElement.style.setProperty("--h", h + "px");
   rotated = h > w;
   document.body.classList.toggle("portrait", rotated);
 }
 window.addEventListener("resize", layout);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", layout);
 window.addEventListener("orientationchange", () => setTimeout(layout, 300));
 layout();
 
@@ -522,7 +524,7 @@ function guestSize() {
 function toGuest(clientX, clientY) {
   // screen point -> stage point (undo the 90° rotation in portrait)
   let sx = clientX, sy = clientY;
-  if (rotated) { sx = clientY; sy = window.innerWidth - clientX; }
+  if (rotated) { sx = clientY; sy = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--w")) - clientX; }
   const box = $("screen_container");
   const SW = box.clientWidth, SH = box.clientHeight;
   const { w, h } = guestSize();
@@ -571,11 +573,12 @@ window.addEventListener("resize", () => setTimeout(placeBar, 60));
 setInterval(() => { if (running) placeBar(); }, 2000);
 function showHand() {
   const el = $("hand");
-  if (!meta.hand || !lastMove) { el.style.display = "none"; return; }
+  if (!meta.hand || meta.ctrl === "pad" || !lastMove) { el.style.display = "none"; return; }
   const p = guestToStage(gx, gy);
   el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.display = "block";
 }
 function ripple() {
+  if (meta.ctrl === "pad") return;
   const p = guestToStage(gx, gy), r = document.createElement("div");
   r.className = "ripple"; r.style.left = p.x + "px"; r.style.top = p.y + "px";
   $("run").appendChild(r); setTimeout(() => r.remove(), 500);
@@ -599,7 +602,7 @@ let tp = null, lastTap = 0, dragging = false, longTimer = null;
 ov.addEventListener("touchstart", (e) => {
   e.preventDefault(); audioKick();
   $("panel").classList.remove("show");
-  if (true) {
+  if (meta.ctrl !== "pad") {
     if (!tp) {
       const t = e.changedTouches[0];
       const g = toGuest(t.clientX, t.clientY);
@@ -624,7 +627,7 @@ ov.addEventListener("touchmove", (e) => {
   if (!tp) return;
   for (const t of e.changedTouches) {
     if (t.identifier !== tp.id) continue;
-    if (true) {
+    if (meta.ctrl !== "pad") {
       tp.moved = Math.abs(t.clientX - tp.x0) + Math.abs(t.clientY - tp.y0);
       if (tp.fingers > 1 || tp.long) continue;
       const g = toGuest(t.clientX, t.clientY);
@@ -644,7 +647,7 @@ function touchEnd(e) {
   if (!tp || e.touches.length) return;
   const dt = performance.now() - tp.t0;
   clearTimeout(longTimer);
-  if (true) {
+  if (meta.ctrl !== "pad") {
     if (dragging) { buttons(false, false); dragging = false; }
     else if (tp.fingers >= 2) { if (dt < 400) click(true); }
     else if (!tp.long) {
@@ -669,112 +672,19 @@ function touchEnd(e) {
 ov.addEventListener("touchend", touchEnd, { passive: false });
 ov.addEventListener("touchcancel", touchEnd, { passive: false });
 
-/* ---- joystick mode: stick moves the cursor, A = left button, B = right click.
-   Tapping the picture still works like direct-tap mode. ---- */
-let stickVec = null, stickTimer = null;
-function stickLoop() {
-  if (!stickVec || !emu || !running) return;
-  const { w, h } = guestSize();
-  const m = Math.hypot(stickVec.x, stickVec.y);
-  const speed = 2 + 10 * m * m; // gentle near centre, fast at the edge
-  const dx = Math.round(stickVec.x * speed), dy = Math.round(stickVec.y * speed);
-  const nx = Math.max(0, Math.min(w - 1, gx + dx)), ny = Math.max(0, Math.min(h - 1, gy + dy));
-  if (nx !== gx || ny !== gy) { emu.bus.send("mouse-delta", [nx - gx, -(ny - gy)]); gx = nx; gy = ny; lastMove = performance.now(); showHand(); }
-}
-// The stick measures from where the thumb lands, so a quick tap on the knob
-// clicks without moving; holding still for a moment presses the button (drag).
-let st = null;
-function stickTouch(e) {
-  e.preventDefault(); e.stopPropagation(); audioKick();
-  const t = e.targetTouches[0];
-  if (!t) {
-    if (st) {
-      clearTimeout(st.hold);
-      if (st.holding) { buttons(false, false); $("knob").classList.remove("grab"); }
-      else if (performance.now() - st.t0 < 300 && st.max < 10) {
-        ripple();
-        if (rightMode) { click(true); rightMode = false; $("tRight").classList.remove("on"); } else click(false);
-      }
-    }
-    st = null; stickVec = null; $("knob").style.transform = ""; clearInterval(stickTimer); stickTimer = null;
-    return;
-  }
-  let x = t.clientX, y = t.clientY;
-  if (rotated) { const ox = x; x = y; y = -ox; }
-  if (!st || e.type === "touchstart") {
-    st = { x0: x, y0: y, t0: performance.now(), max: 0, holding: false };
-    if (!lastMove) { const g = guestSize(); moveTo(g.w >> 1, g.h >> 1, true); }
-    st.hold = setTimeout(() => {
-      if (st && st.max < 10) { st.holding = true; buttons(true, false); $("knob").classList.add("grab"); if (navigator.vibrate) navigator.vibrate(20); }
-    }, 420);
-  }
-  const dx = x - st.x0, dy = y - st.y0, dist = Math.hypot(dx, dy);
-  st.max = Math.max(st.max, dist);
-  const R = 60, m = Math.min(1, dist / R), a = Math.atan2(dy, dx);
-  stickVec = dist < 8 ? { x: 0, y: 0 } : { x: Math.cos(a) * m, y: Math.sin(a) * m };
-  $("knob").style.transform = dist < 1 ? "" : `translate(${Math.cos(a) * m * 42}px, ${Math.sin(a) * m * 42}px)`;
-  if (!stickTimer) stickTimer = setInterval(stickLoop, 30);
-}
-for (const ev of ["touchstart", "touchmove", "touchend", "touchcancel"]) $("stick").addEventListener(ev, stickTouch, { passive: false });
-function padBtn(id, right) {
-  const el = $(id);
-  el.addEventListener("touchstart", (e) => {
-    e.preventDefault(); e.stopPropagation(); audioKick(); el.classList.add("down"); ripple();
-    let r = right;
-    if (!r && rightMode) { r = true; rightMode = false; $("tRight").classList.remove("on"); } // 右键 toggle in the toolbar
-    buttons(!r, r);
-  }, { passive: false });
-  const up = (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove("down"); buttons(false, false); };
-  el.addEventListener("touchend", up, { passive: false });
-  el.addEventListener("touchcancel", up, { passive: false });
-}
-padBtn("btnA", false); padBtn("btnB", true);
-
-/* trackpad zone (kept away from the screen edges so iOS swipe gestures don't fire) */
-let tz = null;
-function tpadPoint(t) { let x = t.clientX, y = t.clientY; if (rotated) { const ox = x; x = y; y = -ox; } return { x, y }; }
-$("tpad").addEventListener("touchstart", (e) => {
-  e.preventDefault(); e.stopPropagation(); audioKick();
-  const t = e.changedTouches[0], p = tpadPoint(t);
-  if (!lastMove) { const g = guestSize(); moveTo(g.w >> 1, g.h >> 1, true); }
-  tz = { id: t.identifier, x: p.x, y: p.y, t0: performance.now(), moved: 0 };
-}, { passive: false });
-$("tpad").addEventListener("touchmove", (e) => {
-  e.preventDefault(); e.stopPropagation();
-  if (!tz) return;
-  for (const t of e.changedTouches) {
-    if (t.identifier !== tz.id) continue;
-    const p = tpadPoint(t), dx = p.x - tz.x, dy = p.y - tz.y;
-    tz.x = p.x; tz.y = p.y; tz.moved += Math.abs(dx) + Math.abs(dy);
-    const { w, h } = guestSize(), k = 1.6 * meta.sens;
-    const nx = Math.max(0, Math.min(w - 1, Math.round(gx + dx * k))), ny = Math.max(0, Math.min(h - 1, Math.round(gy + dy * k)));
-    if (nx !== gx || ny !== gy) { emu.bus.send("mouse-delta", [nx - gx, -(ny - gy)]); gx = nx; gy = ny; lastMove = performance.now(); showHand(); }
-  }
-}, { passive: false });
-const tpadEnd = (e) => {
-  e.preventDefault(); e.stopPropagation();
-  if (tz && performance.now() - tz.t0 < 250 && tz.moved < 10) { ripple(); click(false); }
-  tz = null;
-};
-$("tpad").addEventListener("touchend", tpadEnd, { passive: false });
-$("tpad").addEventListener("touchcancel", tpadEnd, { passive: false });
-
 /* ---- control mode / screen fit toggles ---- */
-const CTRL_NAMES = { tap: "👆 点哪里点哪里", stick: "🕹 摇杆 + 按钮", pad: "🖐 触控板" };
+if (meta.ctrl !== "tap" && meta.ctrl !== "pad") meta.ctrl = "tap";
+const CTRL_NAMES = { tap: "👆 点哪里点哪里", pad: "🖐 触控板" };
 function syncModes() {
   $("pCtrl").textContent = "操作方式：" + CTRL_NAMES[meta.ctrl] + "（点击切换）";
-  document.body.classList.toggle("stickmode", meta.ctrl === "stick");
-  document.body.classList.toggle("padmode", meta.ctrl === "pad");
-  document.body.classList.toggle("leftstick", !!meta.leftStick);
-  $("pSide").textContent = meta.leftStick ? "↔ 摇杆在左边（点击换到右边）" : "↔ 摇杆在右边（点击换到左边）";
+
   $("pHand").textContent = meta.hand ? "👆 大号可爱指针：开" : "👆 大号可爱指针：关";
   showHand();
   $("pFit").textContent = meta.fit === "fill" ? "🖼 画面：拉伸填满（切换到保持比例）" : "🖼 画面：保持比例（切换到拉伸填满）";
   $("screen_container").classList.toggle("fill", meta.fit === "fill");
   placeBar();
 }
-$("pCtrl").onclick = () => { meta.ctrl = meta.ctrl === "tap" ? "stick" : meta.ctrl === "stick" ? "pad" : "tap"; saveMeta(); syncModes(); };
-$("pSide").onclick = () => { meta.leftStick = !meta.leftStick; saveMeta(); syncModes(); };
+$("pCtrl").onclick = () => { meta.ctrl = meta.ctrl === "tap" ? "pad" : "tap"; saveMeta(); syncModes(); };
 $("pHand").onclick = () => { meta.hand = !meta.hand; saveMeta(); syncModes(); };
 $("pFit").onclick = () => { meta.fit = meta.fit === "fill" ? "contain" : "fill"; saveMeta(); syncModes(); };
 syncModes();
