@@ -70,7 +70,7 @@
   .phone_keyboard { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; z-index: -1; }
 
   /* toolbar sits vertically in the black margin beside the game picture */
-  #bar { position: absolute; z-index: 5; top: 50%; right: max(6px, var(--sr)); transform: translateY(-50%);
+  #bar { position: absolute; z-index: 5; top: calc(var(--st) + 10px); right: calc(var(--sr) + 8px);
     display: flex; flex-direction: column; gap: 8px; opacity: .7; transition: opacity .2s; }
   #bar button { width: 44px; height: 44px; padding: 0; text-align: center; border-radius: 12px; background: rgba(255,255,255,.12); font-size: 15px; }
   #bar button.on { background: var(--accent); }
@@ -101,7 +101,7 @@
   <!-- home screen -->
   <div id="home">
     <div class="col">
-      <h1>Retro98 <small>浏览器里的 Win98 · v28</small></h1>
+      <h1>Retro98 <small>浏览器里的 Win98 · v29</small></h1>
       <div class="card">
         <div class="row"><b>硬盘</b><span id="sHda">未导入</span></div>
         <div class="row"><b>光盘</b><span id="sCd">无</span></div>
@@ -174,9 +174,9 @@
   <div id="toast"></div>
 </div>
 
-<script src="lib/libv86.js?v=28"></script>
+<script src="lib/libv86.js?v=29"></script>
 <script src="lib/pako_inflate.min.js"></script>
-<script src="isomaker.js?v=28"></script>
-<script src="app.js?v=28"></script>
+<script src="isomaker.js?v=29"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>
